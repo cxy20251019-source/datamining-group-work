@@ -30,6 +30,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
+from sklearn.base import clone
 from sklearn.metrics import (
     average_precision_score,
     brier_score_loss,
@@ -60,6 +61,7 @@ from common.config import (
     TARGET_QUANTILE,
     TEST_END,
     TEST_START,
+    VALIDATION_DIR,
 )
 from step04_regime_clustering import fit_gmm_soft_features
 from common.io_utils import ensure_dirs, load_csv, save_csv
@@ -356,7 +358,8 @@ def nested_training(train, final_params=None):
 
 
 def main() -> None:
-    ensure_dirs([TABLES_DIR])
+    ensure_dirs([TABLES_DIR, VALIDATION_DIR])
+    offset_checks = []
     df = load_csv(PROCESSED_DIR / "fx_features_clean.csv", parse_dates=["date"])
     cv_records, test_records, coef_records, diagnostics = [], [], [], []
     val_signal_frames, test_signal_frames = [], []
@@ -419,6 +422,20 @@ def main() -> None:
                     if test and mf in ("ElasticNet", "Shallow-HGB"):
                         predictions[mf] = prob
                     if test and (fs, mf) == ("F3", "LogReg"):
+                        # Reuse the selected C and design, changing only the class weights.
+                        plain = clone(clf).set_params(class_weight=None).fit(x, train["y"].to_numpy())
+                        unweighted = plain.predict_proba(z)[:, 1]
+                        predictions["Unweighted_LogReg_F3"] = unweighted
+                        prior = predictions[SIGNALS[fs, mf] + "_cal"][valid]
+                        offset_checks.append(dict(
+                            currency=code, best_C=v,
+                            coef_pearson_corr=np.corrcoef(clf.coef_[0], plain.coef_[0])[0, 1],
+                            max_abs_prob_diff=np.max(np.abs(prior - unweighted[valid])),
+                            prior_brier=brier_score_loss(y, prior),
+                            unweighted_brier=brier_score_loss(y, unweighted[valid]),
+                            prior_roc=roc_auc_score(y, prior),
+                            unweighted_roc=roc_auc_score(y, unweighted[valid]),
+                        ))
                         for name, coef in zip(names, clf.coef_[0]):
                             coef_records.append(dict(currency=code, feature=name, best_C=v,
                                                      std_coef=round(float(coef), 4),
@@ -439,6 +456,7 @@ def main() -> None:
                         (f"PlattPos_LogReg_{fs}", key + "_platt_pos", "pos", maps["pos"][0]),
                     ])
                 comparisons.extend((name, name, "raw", 1.) for name in ("ElasticNet", "Shallow-HGB"))
+                comparisons.append(("Unweighted_LogReg_F3", "Unweighted_LogReg_F3", "raw", 1.))
                 for model, key, method, slope in comparisons:
                     p = predictions[key][valid]
                     m = evaluate_predictions(y, p)
@@ -449,6 +467,7 @@ def main() -> None:
                                             roc_auc=m["roc_auc"], **compute_calibration_diagnostics(y, p, base)))
 
     save_csv(pd.DataFrame(diagnostics), TABLES_DIR / "classification_calibration_and_upgrade.csv")
+    save_csv(pd.DataFrame(offset_checks), VALIDATION_DIR / "prior_offset_vs_unweighted_l2.csv")
     cv_df = pd.DataFrame(cv_records)
     test_df = pd.DataFrame(test_records)
     coef_df = pd.DataFrame(coef_records)

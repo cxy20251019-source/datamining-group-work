@@ -294,6 +294,28 @@ def evaluate_erm_policy_selection(val_sum_df: pd.DataFrame, test_sum_df: pd.Data
     return pd.concat(frames, ignore_index=True)
 
 
+def yearly_walkforward(windows: pd.DataFrame) -> pd.DataFrame:
+    """Group existing windows by start year, retaining cross-year executions."""
+    strategies = ["B1_LumpSum", "B2_EqualDCA", "M1_LogRegF3_Alert", "M3_DynamicRiskBudget"]
+    costs = windows.pivot(index=["currency", "start_date"], columns="strategy", values="cost_cny")[strategies]
+    if costs.isna().any().any():
+        raise ValueError("Missing paired strategy cost for a rolling window")
+    rows = []
+    for (currency, year), group in costs.groupby(["currency", costs.index.get_level_values("start_date").year]):
+        dca = group["B2_EqualDCA"]
+        dca_cvar = compute_cvar_upper(dca, alpha=0.95)
+        for strategy, values in group.items():
+            cvar = compute_cvar_upper(values, alpha=0.95)
+            rows.append(dict(
+                currency=currency, year=year, strategy=strategy, n_windows=len(values),
+                mean_cost_cny=round(float(values.mean()), 2),
+                cvar95_cost_cny=round(float(cvar), 2),
+                mean_save_vs_dca_cny=round(float((dca - values).mean()), 2),
+                cvar95_save_vs_dca_cny=round(float(dca_cvar - cvar), 2),
+            ))
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     ensure_dirs([TABLES_DIR])
     val_df = load_csv(TABLES_DIR / "val2023_2025_daily_signals.csv", parse_dates=["date"])
@@ -337,6 +359,8 @@ def main() -> None:
         replay_extreme_window(test_df, test_win_df, "test2026"),
     ], ignore_index=True)
     save_csv(replay, TABLES_DIR / "case_replay_daily.csv")
+    yearly = yearly_walkforward(pd.concat([val_win_df, test_win_df], ignore_index=True))
+    save_csv(yearly, TABLES_DIR / "strategy_yearly_walkforward.csv")
 
     print("[Step06] Constrained FX purchase optimization completed!")
     cols = [

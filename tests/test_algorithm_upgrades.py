@@ -21,6 +21,29 @@ from step06_purchase_optimization import evaluate_erm_policy_selection, evaluate
 from step07_sensitivity_and_robustness import weekday_signals
 
 
+def test_prior_offset_vs_unweighted_l2():
+    checks = load_csv(VALIDATION_DIR / "prior_offset_vs_unweighted_l2.csv")
+    assert len(checks) == 4
+    assert set(checks.currency) == set(CURRENCY_SCENARIOS)
+    assert (checks.coef_pearson_corr > 0.95).all()
+
+
+def test_yearly_walkforward_window_counts():
+    strategies = ["B1_LumpSum", "B2_EqualDCA", "M1_LogRegF3_Alert", "M3_DynamicRiskBudget"]
+    keys = ["currency", "year", "strategy"]
+    yearly = load_csv(TABLES_DIR / "strategy_yearly_walkforward.csv")
+    counts = yearly.set_index(keys).n_windows.sort_index()
+    expected = pd.MultiIndex.from_product([list(CURRENCY_SCENARIOS), range(2023, 2027), strategies], names=keys)
+    pd.testing.assert_index_equal(counts.index, expected.sort_values())
+    windows = pd.concat([
+        load_csv(TABLES_DIR / f"strategy_{period}_rolling_windows.csv", parse_dates=["start_date"])
+        for period in ("val2023_2025", "test2026")
+    ], ignore_index=True)
+    windows["year"] = windows.start_date.dt.year.astype("int64")
+    actual = windows[windows.strategy.isin(strategies)].groupby(keys).size()
+    pd.testing.assert_series_equal(counts, actual, check_names=False)
+
+
 def test_gmm_train_only():
     panel = load_csv(PROCESSED_DIR / "fx_features_clean.csv", parse_dates=["date"])
     train, hold, _ = make_purged_split(panel[panel.currency == "USD"], "2024-12-31", "2025-01-01", "2025-12-31")
