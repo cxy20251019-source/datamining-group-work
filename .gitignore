@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+*.pyc
+~$*
+01_数据/*
+!01_数据/README.md
+03_报告/results/
+05_其他/个人材料/
+.env
+*.zip
