@@ -60,7 +60,7 @@ PAL = {
 def fig01_four_currency_trends() -> None:
     """Fig 1: 4-currency BOC selling rate trajectories + China-US 10Y spread + regime shading."""
     df = load_csv(PROCESSED_DIR / "fx_features_clean.csv", parse_dates=["date"])
-    fig, axes = plt.subplots(2, 2, figsize=(13.2, 7.6), sharex=True)
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 6.2), sharex=True)
     axes = axes.ravel()
     tags = ["(a)", "(b)", "(c)", "(d)"]
 
@@ -180,8 +180,8 @@ def fig03_regime_clustering() -> None:
     viz_df = load_csv(PROCESSED_DIR / "fx_with_regimes_for_viz.csv", parse_dates=["date"])
     prof = load_csv(TABLES_DIR / "regime_cluster_profiles.csv")
 
-    fig = plt.figure(figsize=(13.6, 7.5))
-    gs = fig.add_gridspec(2, 2, height_ratios=[0.95, 1.3], hspace=0.34, wspace=0.20)
+    fig = plt.figure(figsize=(13.4, 6.2))
+    gs = fig.add_gridspec(2, 2, height_ratios=[0.90, 1.25], hspace=0.34, wspace=0.20)
     styles = {
         "USD": (PAL["navy"], "o", "-"),
         "JPY": (PAL["crimson"], "s", "--"),
@@ -244,7 +244,7 @@ def fig04_ablation_and_coefs() -> None:
     test_ab = load_csv(TABLES_DIR / "classification_test2026_ablation.csv")
     coef_df = load_csv(TABLES_DIR / "logreg_f3_coefficients.csv")
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 5.8), gridspec_kw={"width_ratios": [1.12, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 5.1), gridspec_kw={"width_ratios": [1.12, 1.0]})
 
     # (a) Per-currency PR-AUC ratio vs random prevalence baseline (shows currency heterogeneity transparently!)
     specs = [
@@ -338,7 +338,7 @@ def fig05_cross_cycle_block_bootstrap() -> None:
     t26_sum = load_csv(TABLES_DIR / "strategy_test2026_summary.csv")
 
     currencies = ["USD", "EUR", "GBP", "JPY"]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 5.2))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 4.7))
     x = np.arange(len(currencies))
     w = 0.28
 
@@ -461,7 +461,7 @@ def fig07_sensitivity_curves() -> None:
     win_sens = load_csv(VALIDATION_DIR / "sens_window_T.csv")
     tau_sens = load_csv(VALIDATION_DIR / "sens_threshold_tau.csv")
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 5.0))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.6))
 
     # (a) Window T sensitivity on USD ($40,000)
     usd_w = win_sens[win_sens["currency"] == "USD"]
