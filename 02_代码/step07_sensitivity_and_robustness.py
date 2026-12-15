@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from statsmodels.stats.multitest import multipletests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common.config import (
@@ -40,7 +41,7 @@ def run_window_sensitivity(test_sig: pd.DataFrame) -> pd.DataFrame:
         for T in [30, 45, 60, 90, 120]:
             _, s_df = evaluate_rolling_windows(sub, code, T, meta["amount_fx"], meta["alert_cny_feel"])
             if not s_df.empty:
-                keep = s_df[s_df["strategy"].isin(["B1_LumpSum", "B2_EqualDCA", "M1_LogRegF3_Alert", "M2_LogRegF3_Hybrid"])]
+                keep = s_df[s_df["strategy"].isin(["B1_LumpSum", "B2_EqualDCA", "M1_LogRegF3_Alert", "M2_LogRegF3_Hybrid", "M3_DynamicRiskBudget"])]
                 rows.append(keep)
     return pd.concat(rows, ignore_index=True)
 
@@ -174,6 +175,9 @@ def run_block_bootstrap_paired(win_df: pd.DataFrame, block_len: int = 10) -> pd.
             ("B1_LumpSum", "B2_EqualDCA"),
             ("B1_LumpSum", "M2_LogRegF3_Hybrid"),
             ("B1_LumpSum", "M4_DecTreeF3_Alert"),
+            ("B1_LumpSum", "M3_DynamicRiskBudget"),
+            ("B2_EqualDCA", "M3_DynamicRiskBudget"),
+            ("M1_LogRegF3_Alert", "M3_DynamicRiskBudget"),
         ]:
             if ref_s in piv.columns and tgt_s in piv.columns:
                 res = block_bootstrap_paired_diff(
@@ -190,8 +194,18 @@ def run_block_bootstrap_paired(win_df: pd.DataFrame, block_len: int = 10) -> pd.
                     "cvar95_save_cny": round(res["cvar95_diff"], 2),
                     "cvar95_ci95_lo": round(res["cvar95_ci_lo"], 2),
                     "cvar95_ci95_hi": round(res["cvar95_ci_hi"], 2),
+                    "mean_p": res["mean_p"],
+                    "cvar95_p": res["cvar95_p"],
                 })
-    return pd.DataFrame(rows)
+    result = pd.DataFrame(rows)
+    if not result.empty:
+        # Separate Holm families for each period, currency and estimand.
+        for col in ("mean_p", "cvar95_p"):
+            valid = result[col].notna()
+            result[col + "_holm"] = result[valid].groupby("currency")[col].transform(
+                lambda p: multipletests(p, method="holm")[1]
+            )
+    return result
 
 
 def main() -> None:
@@ -209,7 +223,7 @@ def main() -> None:
     save_csv(run_block_bootstrap_paired(test_win, block_len=10), VALIDATION_DIR / "sens_block_bootstrap_2026.csv")
     save_csv(run_ecb_shift_stability(), VALIDATION_DIR / "sens_ecb_shift_stability.csv")
 
-    print("[Step07] All 6 sensitivity & block-bootstrap robustness tables saved to outputs/validation/!")
+    print("[Step07] All 7 sensitivity & block-bootstrap robustness tables saved to outputs/validation/!")
 
 
 if __name__ == "__main__":

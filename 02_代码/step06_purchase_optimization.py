@@ -21,8 +21,16 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common.calibration import prior_calibration
 from common.config import CURRENCY_SCENARIOS, RANDOM_SEED, TABLES_DIR
 from common.io_utils import bootstrap_ci_mean, compute_cvar_upper, ensure_dirs, load_csv, save_csv
+
+
+def validate_m3_signals(signals: pd.DataFrame) -> None:
+    """Reject stale or substituted Platt probabilities, including inverted ranks."""
+    expected = prior_calibration(signals["p_logreg_f3"], signals["train_base_rate"])
+    if not np.allclose(signals["p_logreg_f3_cal"], expected, rtol=1e-12, atol=1e-14):
+        raise ValueError("M3 requires training-prior correction of raw F3 probabilities. Rerun step05.")
 
 
 def simulate_single_window(
@@ -33,6 +41,7 @@ def simulate_single_window(
     amount_fx: float,
     strategy: str,
     tau: float = 0.50,
+    train_base_rate: float | np.ndarray | None = None,
 ) -> dict:
     """Simulate one T-day FX purchase window with strict next-day execution and full completion."""
     T = len(sell_signal_day)
@@ -40,21 +49,40 @@ def simulate_single_window(
     remaining = 1.0
     buys_fx = np.zeros(T, dtype=float)
 
+    dynamic = strategy == "M3_DynamicRiskBudget"
+    if dynamic:
+        if proba_signal_day is None or train_base_rate is None:
+            raise ValueError("M3 requires calibrated probabilities and training event rates")
+        rates = np.broadcast_to(train_base_rate, (T,))
+        neutral_path = True
+
     for i in range(T):
-        if i == T - 1:
+        # Keep the exact 1/T representation even on the last equal installment.
+        if strategy == "B2_EqualDCA" or (dynamic and neutral_path and i == T - 1):
+            frac = 1.0 / T
+        elif i == T - 1:
             frac = remaining
+        elif dynamic:
+            n = T - i
+            p, q = proba_signal_day[i], rates[i]
+            if not (0 <= p <= 1 and 0 <= q <= 1):
+                raise ValueError("Invalid probability or training base rate")
+            # At p=q=0 take the neutral limit. Match B2 bit for bit while
+            # the entire observed prefix is neutral, without reading ahead.
+            neutral_path = neutral_path and p == q
+            tilt = (p - q) / (p + q) if p + q else 0.0
+            a = 1.0 if neutral_path else T * remaining / n * (1 + (n - 1) / (T - 1) * tilt)
+            frac = min(remaining, max(0.0, a / T))
         else:
             if strategy == "B1_LumpSum":
                 a = 0.0
-            elif strategy == "B2_EqualDCA":
-                a = 1.0
             elif strategy == "B3_MA20Rule":
                 a = 2.0 if sell_signal_day[i] <= ma20_signal_day[i] else 0.0
             elif strategy == "M1_LogRegF3_Alert":
                 a = 2.0 if (proba_signal_day is not None and proba_signal_day[i] >= tau) else 0.0
             elif strategy == "M2_LogRegF3_Hybrid":
                 a = 0.5 + (1.5 if (proba_signal_day is not None and proba_signal_day[i] >= tau) else 0.0)
-            elif strategy == "M3_LogRegF1_Alert":
+            elif strategy in ("M3_LogRegF1_Alert", "M5_LogRegF1_Alert"):
                 a = 2.0 if (proba_signal_day is not None and proba_signal_day[i] >= tau) else 0.0
             elif strategy == "M4_DecTreeF3_Alert":
                 a = 2.0 if (proba_signal_day is not None and proba_signal_day[i] >= tau) else 0.0
@@ -64,7 +92,7 @@ def simulate_single_window(
         buys_fx[i] = frac * amount_fx
         remaining = max(0.0, remaining - frac)
 
-    # Floating-point safeguard: guarantee exact sum == amount_fx
+    # Use the same reduction for the rolling table and the replay endpoint.
     total_fx = float(np.sum(buys_fx))
     cost_cny = float(np.sum(buys_fx * sell_exec_day))
     avg_rate = cost_cny / amount_fx
@@ -88,9 +116,15 @@ def evaluate_rolling_windows(
     amount_fx: float,
     feel_cny: float,
     tau_map: dict[str, float] | None = None,
+    max_deadline_date: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Run all strategies across every feasible rolling start date in df_cur."""
     sub = df_cur.sort_values("date").dropna(subset=["sell_rate", "next_day_sell_rate", "ma_20"]).reset_index(drop=True)
+    if max_deadline_date is not None:
+        # Never substitute the last signal date for the actual execution date.
+        if "next_day_date" not in sub:
+            raise ValueError("A deadline cut requires next_day_date")
+        sub = sub[pd.to_datetime(sub["next_day_date"]) <= pd.Timestamp(max_deadline_date)]
     n = len(sub)
     strategies = [
         ("B1_LumpSum", None, "到期一次性购汇"),
@@ -98,10 +132,17 @@ def evaluate_rolling_windows(
         ("B3_MA20Rule", None, "20日均线逢低规则"),
         ("M1_LogRegF3_Alert", "p_logreg_f3", "逻辑回归风险预警(F3)"),
         ("M2_LogRegF3_Hybrid", "p_logreg_f3", "风险预警+等额保底混合(F3)"),
-        ("M3_LogRegF1_Alert", "p_logreg_f1", "逻辑回归风险预警(仅F1)"),
         ("M4_DecTreeF3_Alert", "p_dt_f3", "决策树风险预警(F3)"),
+        ("M5_LogRegF1_Alert", "p_logreg_f1", "逻辑回归风险预警(仅F1)"),
     ]
-    tau_map = tau_map or {}
+    # Older daily files can still be evaluated without synthesizing M3 inputs.
+    has_cal = {"p_logreg_f3_cal", "train_base_rate"}.issubset(sub.columns)
+    if has_cal:
+        validate_m3_signals(sub)
+        strategies.insert(5, ("M3_DynamicRiskBudget", "p_logreg_f3_cal", "动态风险预算"))
+    tau_map = dict(tau_map or {})
+    if "M3_LogRegF1_Alert" in tau_map:
+        tau_map.setdefault("M5_LogRegF1_Alert", tau_map["M3_LogRegF1_Alert"])
 
     window_rows = []
     for start_i in range(0, n - window_days + 1):
@@ -112,10 +153,11 @@ def evaluate_rolling_windows(
         start_dt = sl["date"].iloc[0]
         end_dt = sl["next_day_date"].iloc[-1] if "next_day_date" in sl.columns else sl["date"].iloc[-1]
 
+        base = sl["train_base_rate"].to_numpy(float) if has_cal else None
         for strat_id, p_col, cn_label in strategies:
             proba = sl[p_col].to_numpy(dtype=float) if p_col is not None else None
             tau = tau_map.get(strat_id, 0.50)
-            res = simulate_single_window(s_sig, s_exe, ma20, proba, amount_fx, strat_id, tau=tau)
+            res = simulate_single_window(s_sig, s_exe, ma20, proba, amount_fx, strat_id, tau=tau, train_base_rate=base)
             window_rows.append({
                 "currency": code,
                 "window_days": window_days,
@@ -176,6 +218,46 @@ def evaluate_rolling_windows(
     return win_df, pd.DataFrame(summary_rows)
 
 
+def replay_extreme_window(signals: pd.DataFrame, windows: pd.DataFrame, period: str) -> pd.DataFrame:
+    """Select one USD case by B1 alone, then replay all four rules day by day."""
+    usd = CURRENCY_SCENARIOS["USD"]
+    amount, horizon = usd["amount_fx"], usd["window_days"]
+    b1 = windows[(windows.currency == "USD") & (windows.strategy == "B1_LumpSum")
+                 & (windows.window_days == horizon)]
+    if period == "val2023_2025":
+        b1 = b1[pd.to_datetime(b1.deadline_date) <= pd.Timestamp("2025-12-31")]
+        case = b1.loc[b1.rel_vs_start_bp.idxmax()]
+    elif period == "test2026":
+        case = b1.loc[b1.rel_vs_start_bp.idxmin()]
+    else:
+        raise ValueError(f"Unknown period: {period}")
+    sl = signals[(signals.currency == "USD") & (signals.date >= case.start_date)]
+    sl = sl.sort_values("date").dropna(subset=["sell_rate", "next_day_sell_rate", "ma_20"]).head(horizon)
+    if len(sl) != horizon or pd.Timestamp(sl.next_day_date.iloc[-1]) != pd.Timestamp(case.deadline_date):
+        raise ValueError("Replay and rolling window dates disagree")
+    validate_m3_signals(sl)
+    execution = sl.next_day_sell_rate.to_numpy(float)
+    raw, cal = sl.p_logreg_f3.to_numpy(float), sl.p_logreg_f3_cal.to_numpy(float)
+    base = sl.train_base_rate.to_numpy(float)
+    frames = []
+    for strategy in ("B1_LumpSum", "B2_EqualDCA", "M1_LogRegF3_Alert", "M3_DynamicRiskBudget"):
+        res = simulate_single_window(
+            sl.sell_rate.to_numpy(float), execution, sl.ma_20.to_numpy(float),
+            cal if strategy == "M3_DynamicRiskBudget" else raw, amount, strategy, train_base_rate=base,
+        )
+        buys = res["buys_fx"]
+        total, cost = np.cumsum(buys), np.cumsum(buys * execution)
+        total[-1], cost[-1] = res["total_fx"], res["cost_cny"]
+        frames.append(pd.DataFrame({
+            "currency": "USD", "period": period, "strategy": strategy, "start_date": case.start_date,
+            "day_idx": np.arange(horizon), "signal_date": sl.date.to_numpy(), "exec_date": sl.next_day_date.to_numpy(),
+            "sell_rate_exec": execution, "p_raw": raw, "p_cal": cal, "train_base_rate": base,
+            "buy_frac": buys / amount, "buy_fx": buys, "cum_frac": total / amount, "cum_cost_cny": cost,
+            "avg_rate": np.divide(cost, total, out=np.full(horizon, np.nan), where=total > 0),
+        }))
+    return pd.concat(frames, ignore_index=True)
+
+
 def main() -> None:
     ensure_dirs([TABLES_DIR])
     val_df = load_csv(TABLES_DIR / "val2023_2025_daily_signals.csv", parse_dates=["date"])
@@ -192,7 +274,9 @@ def main() -> None:
         feel = meta["alert_cny_feel"]
 
         # Evaluate on 2023-2025 validation folds (diagnostic) with fixed default tau=0.50 (no test peeking!)
-        v_win, v_sum = evaluate_rolling_windows(val_df[val_df["currency"] == code], code, T, M, feel)
+        v_win, v_sum = evaluate_rolling_windows(
+            val_df[val_df["currency"] == code], code, T, M, feel, max_deadline_date="2025-12-31"
+        )
         val_windows_all.append(v_win)
         val_summaries.append(v_sum)
 
@@ -210,6 +294,12 @@ def main() -> None:
     save_csv(val_win_df, TABLES_DIR / "strategy_val2023_2025_rolling_windows.csv")
     save_csv(test_sum_df, TABLES_DIR / "strategy_test2026_summary.csv")
     save_csv(test_win_df, TABLES_DIR / "strategy_test2026_rolling_windows.csv")
+
+    replay = pd.concat([
+        replay_extreme_window(val_df, val_win_df, "val2023_2025"),
+        replay_extreme_window(test_df, test_win_df, "test2026"),
+    ], ignore_index=True)
+    save_csv(replay, TABLES_DIR / "case_replay_daily.csv")
 
     print("[Step06] Constrained FX purchase optimization completed!")
     cols = [

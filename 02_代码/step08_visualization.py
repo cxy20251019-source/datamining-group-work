@@ -1,15 +1,5 @@
-"""Step 08: Generate 7 Journal-Grade Academic Figures (300 DPI).
-
-Designed to top Chinese economics/finance journal standards (e.g. Economic Research / Journal of Financial Research):
-- No redundant outer suptitle inside the image (captions & detailed notes live in the Word paper).
-- Crisp (a), (b), (c) panel tags, clean muted academic palette, Times New Roman numerals + SimSun/Microsoft YaHei labels.
-- Rich visual annotations: macro policy regimes, 95% Moving Block Bootstrap error bars, CVaR95 diamond markers,
-  feature-group brackets, and parameter robustness bands.
-"""
+"""Generate eight publication-width Chinese FX figures at 300 DPI."""
 from __future__ import annotations
-
-import sys
-from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -17,510 +7,646 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib import font_manager
+from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator, PercentFormatter
+from threadpoolctl import threadpool_limits
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common.config import CURRENCY_SCENARIOS, FIGURES_DIR, PROCESSED_DIR, TABLES_DIR, VALIDATION_DIR
+from common.config import (
+    CURRENCY_SCENARIOS, F1_COLS, F2_CLUSTER_DIST_COLS, F3_MACRO_COLS,
+    FIGURES_DIR, FINAL_TRAIN_END, PROCESSED_DIR,
+    RANDOM_SEED, TABLES_DIR, TEST_END, TEST_START, VALIDATION_DIR,
+)
 from common.io_utils import compute_cvar_upper, ensure_dirs, load_csv
+from step05_risk_classification import (
+    build_fold_matrices, compute_calibration_diagnostics, fit_predict_model, make_purged_split,
+)
 
-# Journal-grade typography & aesthetics
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-plt.rcParams["font.family"] = "sans-serif"
-plt.rcParams["axes.unicode_minus"] = False
-plt.rcParams["figure.dpi"] = 150
-plt.rcParams["savefig.dpi"] = 300
-plt.rcParams["axes.linewidth"] = 0.85
-plt.rcParams["axes.edgecolor"] = "#334155"
-plt.rcParams["xtick.color"] = "#1E293B"
-plt.rcParams["ytick.color"] = "#1E293B"
-plt.rcParams["axes.spines.top"] = False
-plt.rcParams["axes.spines.right"] = False
-plt.rcParams["axes.grid"] = True
-plt.rcParams["grid.alpha"] = 0.22
-plt.rcParams["grid.linestyle"] = ":"
-plt.rcParams["grid.color"] = "#94A3B8"
-plt.rcParams["legend.frameon"] = True
-plt.rcParams["legend.facecolor"] = "white"
-plt.rcParams["legend.edgecolor"] = "#CBD5E1"
-plt.rcParams["legend.framealpha"] = 0.92
-
-# Muted publication-grade colorblind-safe academic palette
-PAL = {
-    "navy": "#1A365D",
-    "steel": "#2B6CB0",
-    "teal": "#0F766E",
-    "amber": "#B45309",
-    "crimson": "#B91C1C",
-    "slate": "#64748B",
-    "light_gray": "#CBD5E1",
-    "test_shade": "#FEF3C7",
-    "robust_shade": "#CCFBF1",
+DPI = 300
+WIDTH = 6.5  # 165.1 mm on paper
+CURRENCIES = ("USD", "EUR", "GBP", "JPY")
+PERIODS = (("val2023_2025", "2023–2025 外币走强期"), ("test2026", "2026 人民币升值期"))
+STRATEGIES = {
+    "B1": ("B1_LumpSum", "#5A6068", "--", "o"),
+    "B2": ("B2_EqualDCA", "#99621F", ":", "s"),
+    "B3": ("B3_MA20Rule", "#8B527F", "-.", "^"),
+    "M1": ("M1_LogRegF3_Alert", "#173E67", "-", "D"),
+    "M2": ("M2_LogRegF3_Hybrid", "#537CAA", "--", "v"),
+    "M3": ("M3_DynamicRiskBudget", "#007F77", "-.", "P"),
 }
+INK, GRAY, RED, SHADE = "#202C3A", "#677482", "#9B3E39", "#F1EBDD"
+NAVY, TEAL = STRATEGIES["M1"][1], STRATEGIES["M3"][1]
+CURRENCY_STYLES = dict(zip(CURRENCIES, (
+    (NAVY, "o", "-"), (TEAL, "s", "--"), ("#99621F", "^", "-."), ("#8B527F", "D", ":"),
+)))
+
+
+def configure_style() -> None:
+    installed = {font.name for font in font_manager.fontManager.ttflist}
+    candidates = ("Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "SimHei", "PingFang SC")
+    font = next((name for name in candidates if name in installed), None)
+    if font is None:
+        raise RuntimeError("Install Microsoft YaHei or Noto Sans CJK SC to render Chinese labels.")
+    plt.rcParams.update({
+        "font.family": [font, "DejaVu Sans"], "font.size": 8,
+        "text.color": INK, "axes.labelcolor": INK, "axes.labelsize": 8,
+        "axes.titlesize": 9, "axes.titleweight": "bold", "axes.titlepad": 6,
+        "axes.edgecolor": GRAY, "axes.linewidth": 0.55,
+        "axes.spines.top": False, "axes.spines.right": False, "axes.axisbelow": True,
+        "xtick.labelsize": 7, "ytick.labelsize": 7, "xtick.color": INK, "ytick.color": INK,
+        "xtick.major.size": 2.8, "ytick.major.size": 2.8,
+        "grid.color": "#DEE3E8", "grid.linewidth": 0.5,
+        "legend.frameon": False, "legend.fontsize": 7, "figure.facecolor": "white",
+        "savefig.dpi": DPI,
+    })
+
+
+def export(fig: plt.Figure, filename: str) -> None:
+    fig.savefig(FIGURES_DIR / filename, dpi=DPI)
+    plt.close(fig)
+
+
+def panel(ax: plt.Axes, title: str, grid_axis: str = "y") -> None:
+    ax.set_title(title, loc="left", color=NAVY)
+    ax.grid(axis=grid_axis)
+
+
+def right_axis(ax: plt.Axes, label: str, color: str) -> plt.Axes:
+    twin = ax.twinx()
+    twin.spines["right"].set_visible(True)
+    twin.spines["right"].set_color(color)
+    twin.spines[["left", "bottom"]].set_visible(False)
+    twin.set_ylabel(label, color=color)
+    twin.tick_params(axis="y", colors=color)
+    return twin
+
+
+def zero_line(ax: plt.Axes, *, vertical: bool = False) -> None:
+    draw = ax.axvline if vertical else ax.axhline
+    draw(0, lw=0.8, ls="--", color=GRAY, zorder=1)
+
+
+def currency_legend() -> list[Line2D]:
+    return [
+        Line2D([], [], color=color, marker=marker, ls=ls, ms=3, label=code)
+        for code, (color, marker, ls) in CURRENCY_STYLES.items()
+    ]
 
 
 def fig01_four_currency_trends() -> None:
-    """Fig 1: 4-currency BOC selling rate trajectories + China-US 10Y spread + regime shading."""
     df = load_csv(PROCESSED_DIR / "fx_features_clean.csv", parse_dates=["date"])
-    fig, axes = plt.subplots(2, 2, figsize=(13.2, 6.2), sharex=True)
-    axes = axes.ravel()
-    tags = ["(a)", "(b)", "(c)", "(d)"]
-
-    for idx, (code, meta) in enumerate(CURRENCY_SCENARIOS.items()):
-        ax = axes[idx]
-        sub = df[df["currency"] == code].sort_values("date")
-        scale_disp = 100.0 if code == "JPY" else 1.0
-        y_vals = sub["sell_rate"] * scale_disp
-
-        ax.plot(sub["date"], y_vals, color=PAL["navy"], lw=1.35, label="中行现汇卖出价（左轴）", zorder=3)
-        ax.axvspan(pd.Timestamp("2026-01-01"), sub["date"].max(), color=PAL["test_shade"], alpha=0.65, zorder=1, label="2026 独立测试期")
-        ax.axvline(pd.Timestamp("2026-01-01"), color=PAL["amber"], lw=0.95, ls="--", zorder=2)
-
-        # Annotate max & min points cleanly
-        i_max = y_vals.idxmax()
-        i_min = y_vals.idxmin()
-        ax.scatter([sub.loc[i_max, "date"], sub.loc[i_min, "date"]],
-                   [y_vals.loc[i_max], y_vals.loc[i_min]],
-                   color=[PAL["crimson"], PAL["teal"]], s=24, zorder=4)
-        ax.annotate(f"高点 {y_vals.loc[i_max]:.3f}",
-                    xy=(sub.loc[i_max, "date"], y_vals.loc[i_max]),
-                    xytext=(0, 7), textcoords="offset points", ha="center",
-                    fontsize=7.8, color=PAL["crimson"], fontweight="bold")
-        ax.annotate(f"低点 {y_vals.loc[i_min]:.3f}",
-                    xy=(sub.loc[i_min, "date"], y_vals.loc[i_min]),
-                    xytext=(-16 if code == "JPY" else 0, -11), textcoords="offset points", ha="center",
-                    fontsize=7.8, color=PAL["teal"], fontweight="bold")
-
-        # Secondary axis: lagged China-US 10Y spread
-        ax2 = ax.twinx()
-        ax2.spines["top"].set_visible(False)
-        ax2.spines["right"].set_visible(True)
-        ax2.spines["right"].set_color(PAL["teal"])
-        ax2.plot(sub["date"], sub["cn_us_spread_10y_lag1"], color=PAL["teal"], lw=1.0, alpha=0.68, ls="-.", label="中美10Y利差滞后值（右轴，%）", zorder=2)
-        ax2.axhline(0, color=PAL["teal"], lw=0.6, ls=":", alpha=0.4)
-        ax2.set_ylabel("中美 10Y 利差 (%)", color=PAL["teal"], fontsize=8.8)
-        ax2.tick_params(axis="y", labelcolor=PAL["teal"], labelsize=8)
-        ax2.grid(False)
-
-        ymin, ymax = y_vals.min(), y_vals.max()
-        pad = (ymax - ymin) * 0.14
-        ax.set_ylim(ymin - pad, ymax + pad)
-        ax.set_title(f"{tags[idx]} {meta['cn_name']}（{code}）· {meta['scenario_name']}（n={len(sub)}）",
-                     fontsize=10.5, fontweight="bold", color=PAL["navy"], loc="left", pad=6)
-        ax.set_ylabel(f"卖出价（{meta['unit_label']}）", fontsize=9)
+    fig, axes = plt.subplots(2, 2, figsize=(WIDTH, 4.55), sharex=True, layout="constrained")
+    split = pd.Timestamp(TEST_START)
+    for letter, code, ax in zip("abcd", CURRENCIES, axes.flat):
+        sub = df.loc[df["currency"].eq(code)].sort_values("date")
+        meta = CURRENCY_SCENARIOS[code]
+        rate = sub["sell_rate"] * (100 if code == "JPY" else 1)
+        panel(ax, f"({letter}) {meta['cn_name']}（{code}，n={len(sub)}）")
+        ax.axvspan(split, sub["date"].max(), color=SHADE, lw=0)
+        ax.axvline(split, lw=0.65, color=GRAY, ls=":")
+        ax.plot(sub["date"], rate, color=NAVY, lw=1.0, zorder=3)
+        ax.margins(y=0.22)
+        for label, idx, offset, marker in (
+            ("高", rate.idxmax(), 4, "^"), ("低", rate.idxmin(), -4, "v"),
+        ):
+            date, value = sub.loc[idx, "date"], rate.loc[idx]
+            early = date < sub["date"].quantile(0.2)
+            late = date > sub["date"].quantile(0.8)
+            ax.scatter(date, value, marker=marker, s=13, color=NAVY, zorder=4)
+            dx = 2 if early else -2 if late else 0
+            align = "left" if early else "right" if late else "center"
+            if code == "JPY":
+                dx, offset, align = (12, 8, "left") if label == "高" else (-9, -10, "right")
+            ax.annotate(f"{label} {value:.3f}", (date, value),
+                        xytext=(dx, offset), textcoords="offset points", ha=align,
+                        va="bottom" if offset > 0 else "top", fontsize=7, color=NAVY)
+        twin = right_axis(ax, "中美 10 年利差（%）", TEAL)
+        twin.plot(sub["date"], sub["cn_us_spread_10y_lag1"], color=TEAL, lw=0.7, ls="-.", alpha=0.75)
+        twin.axhline(0, color=TEAL, lw=0.5, ls=":", alpha=0.5)
+        twin.yaxis.set_major_locator(MaxNLocator(4))
+        ax.set_ylabel(f"卖出价（{meta['unit_label']}）")
+        ax.yaxis.set_major_locator(MaxNLocator(5))
         ax.xaxis.set_major_locator(mdates.YearLocator())
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-
-        if idx == 0:
-            ax.text(pd.Timestamp("2023-03-01"), ymin - pad * 0.65, "美联储加息与利差倒挂期", fontsize=7.8, color=PAL["slate"])
-            ax.text(pd.Timestamp("2026-06-15"), ymax + pad * 0.25, "测试期", fontsize=7.8, color=PAL["amber"], ha="center", fontweight="bold")
-            h1, l1 = ax.get_legend_handles_labels()
-            h2, l2 = ax2.get_legend_handles_labels()
-            fig.legend(h1 + h2, l1 + l2, loc="upper center", ncol=3, fontsize=9.0, bbox_to_anchor=(0.5, 1.01))
-
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
-    fig.savefig(FIGURES_DIR / "fig01_four_currency_trends_and_spread.png", bbox_inches="tight")
-    plt.close(fig)
+    fig.legend(handles=[
+        Line2D([], [], color=NAVY, label="中行现汇卖出价"),
+        Line2D([], [], color=TEAL, ls="-.", label="滞后一期中美利差"),
+        Line2D([], [], marker="s", color=SHADE, ls="none", label="2026 留出期"),
+    ], loc="outside lower center", ncol=3)
+    export(fig, "fig01_four_currency_trends_and_spread.png")
 
 
 def fig02_cross_source_and_markup() -> None:
-    """Fig 2: Cross-source discrepancy (BOC vs ECB) & retail friction cost with +/-1d shift error bars."""
-    cv = load_csv(TABLES_DIR / "eda_cross_source_validation.csv")
-    sh = load_csv(VALIDATION_DIR / "sens_ecb_shift_stability.csv")
+    cv = load_csv(TABLES_DIR / "eda_cross_source_validation.csv").set_index("currency").loc[list(CURRENCIES)]
+    shifts = load_csv(VALIDATION_DIR / "sens_ecb_shift_stability.csv")
+    daily = load_csv(PROCESSED_DIR / "fx_features_clean.csv")
+    markup = [
+        daily.loc[daily["currency"].eq(code), "audit_retail_markup_sameday"].dropna().to_numpy() * 1e4
+        for code in CURRENCIES
+    ]
+    fig, (ax, audit_ax) = plt.subplots(
+        1, 2, figsize=(WIDTH, 3.42), constrained_layout=True,
+        gridspec_kw={"width_ratios": [1.14, 1]},
+    )
+    x = np.arange(len(CURRENCIES))
+    rng = np.random.default_rng(RANDOM_SEED)
+    panel(ax, "(a) 日度零售加点与买卖点差")
+    for i, values in enumerate(markup):
+        jitter = np.clip(rng.normal(0, 0.058, values.size), -0.16, 0.16)
+        ax.scatter(i - 0.08 + jitter, values, s=2, lw=0, color="#527694", alpha=0.20, zorder=2)
+    ax.boxplot(
+        markup, positions=x - 0.08, widths=0.28, manage_ticks=False,
+        patch_artist=True, showfliers=False, zorder=3,
+        boxprops={"facecolor": "#DEEAF3", "edgecolor": NAVY, "linewidth": 0.8},
+        medianprops={"color": NAVY, "linewidth": 1.35},
+        whiskerprops={"color": NAVY, "linewidth": 0.75},
+        capprops={"color": NAVY, "linewidth": 0.75},
+    )
+    for i, (code, values) in enumerate(zip(CURRENCIES, markup)):
+        q1, med, q3 = np.quantile(values, [0.25, 0.5, 0.75])
+        ax.text(i, 0.97, f"{med:.1f}\n[{q1:.1f}, {q3:.1f}]", transform=ax.get_xaxis_transform(),
+                ha="center", va="top", fontsize=7, color=NAVY, linespacing=1.22)
+        shifted = shifts.loc[shifts["currency"].eq(code) & shifts["day_shift"].abs().eq(1),
+                             "retail_markup_median_bp"]
+        x_shift = i + 0.20
+        ax.vlines(x_shift, shifted.min(), shifted.max(), color=RED, lw=1.05, zorder=5)
+        ax.hlines([shifted.min(), shifted.max()], x_shift - 0.055, x_shift + 0.055,
+                  color=RED, lw=0.9, zorder=5)
+        ax.scatter(i + 0.36, cv.loc[code, "boc_rel_spread_median_bp"], marker="D",
+                   s=19, color=INK, edgecolor="white", lw=0.45, zorder=6)
+    zero_line(ax)
+    low, high = min(v.min() for v in markup), max(v.max() for v in markup)
+    ax.set(ylim=(low - 0.035 * (high - low), high + 0.23 * (high - low)),
+           xlim=(-0.55, 3.55), ylabel="卖出价对 ECB 加点（bp）")
+    ax.set_xticks(x, CURRENCIES)
+    ax.yaxis.set_major_locator(MaxNLocator(6))
+    ax.legend(handles=[
+        Line2D([], [], marker="_", color=NAVY, ls="none", label="中位数及 [Q1, Q3]"),
+        Line2D([], [], marker="D", color=INK, ls="none", ms=4, label="中行买卖点差中位数"),
+        Line2D([], [], marker="|", color=RED, ls="none", ms=8, label="加点中位数（±1 日时移范围）"),
+    ], loc="upper left", bbox_to_anchor=(0, -0.12), borderaxespad=0)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.8, 4.9))
-    x = np.arange(len(cv))
-    w = 0.34
+    panel(audit_ax, "(b) 中行中间价与 ECB 交叉价误差", "x")
+    med = cv["mid_vs_ecb_median_pct"].to_numpy()
+    p95 = cv["mid_vs_ecb_p95_pct"].to_numpy()
+    audit_ax.axvline(1.0, color=RED, ls="--", lw=1.0, label="1.0% 参考线", zorder=1)
+    audit_ax.hlines(x, med, p95, color="#93A1AE", lw=1.15, zorder=2)
+    audit_ax.scatter(med, x, s=21, marker="o", facecolor="white", edgecolor=NAVY, zorder=3, label="中位数")
+    audit_ax.scatter(p95, x, s=23, marker="s", color=NAVY, zorder=3, label="P95")
+    for i, left, right in zip(x, med, p95):
+        audit_ax.annotate(f"{left:.2f}", (left, i), (-4, 5), textcoords="offset points",
+                          ha="right", va="bottom", fontsize=7, color=NAVY)
+        audit_ax.annotate(f"{right:.2f}", (right, i), (4, 5), textcoords="offset points",
+                          ha="left", va="bottom", fontsize=7, color=NAVY)
+    audit_ax.set(ylim=(3.55, -0.58), xlim=(0, max(1.0, p95.max()) + 0.32), xlabel="绝对相对误差（%）")
+    audit_ax.set_yticks(x, [f"{code}\nn={cv.loc[code, 'n_common_ecb_days']}" for code in CURRENCIES])
+    audit_ax.xaxis.set_major_locator(MaxNLocator(5))
+    handles, labels = audit_ax.get_legend_handles_labels()
+    unique = dict(zip(labels, handles))
+    order = ("中位数", "P95", "1.0% 参考线")
+    audit_ax.legend([unique[label] for label in order], order, ncol=3,
+                    loc="upper center", bbox_to_anchor=(0.5, -0.22),
+                    borderaxespad=0, columnspacing=0.8, handlelength=1.35)
+    export(fig, "fig02_retail_markup_and_cross_source.png")
 
-    # (a) Cross-source discrepancy
-    b1 = ax1.bar(x - w / 2, cv["mid_vs_ecb_median_pct"], width=w, color=PAL["navy"], alpha=0.9, label="相对误差中位数 (%)")
-    b2 = ax1.bar(x + w / 2, cv["mid_vs_ecb_p95_pct"], width=w, color=PAL["steel"], alpha=0.65, label="相对误差 P95 (%)")
-    ax1.axhline(1.0, color=PAL["crimson"], ls="--", lw=1.1, label="1.0% 一致性参考线")
-    ax1.set_xticks(x)
-    ax1.set_xticklabels([f"{r['cn_name']}({r['currency']})\nn={int(r['n_common_ecb_days'])}" for _, r in cv.iterrows()], fontsize=9)
-    ax1.set_ylabel("相对误差 |中行中间价 − ECB交叉价| / ECB (%)")
-    ax1.set_ylim(0, 2.35)
-    ax1.set_title("(a) 三源价格一致性交叉校验（中行中间价 vs ECB）", fontsize=10.5, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-    ax1.legend(fontsize=8.5, loc="upper right")
-    for bar in list(b1) + list(b2):
-        h = bar.get_height()
-        ax1.text(bar.get_x() + bar.get_width() / 2, h + 0.035, f"{h:.2f}%", ha="center", va="bottom", fontsize=8, color=PAL["navy"])
 
-    # (b) Retail friction cost + +/-1 day shift min-max error bars on retail markup
-    shift_lo, shift_hi = [], []
-    for _, r in cv.iterrows():
-        s = sh[sh["currency"] == r["currency"]]["retail_markup_median_bp"]
-        med = r["retail_markup_median_bp"]
-        shift_lo.append(max(0.0, med - s.min()))
-        shift_hi.append(max(0.0, s.max() - med))
 
-    b3 = ax2.bar(x - w / 2, cv["boc_rel_spread_median_bp"], width=w, color=PAL["navy"], alpha=0.9, label="中行买卖相对价差中位数 (bp)")
-    b4 = ax2.bar(x + w / 2, cv["retail_markup_median_bp"], width=w, color=PAL["teal"], alpha=0.85,
-                 yerr=[shift_lo, shift_hi], capsize=3.5, error_kw={"elinewidth": 1.1, "ecolor": "#0F172A"},
-                 label="中行卖出价对 ECB 零售加点 (bp，误差线=±1日时移)")
-    ax2.set_xticks(x)
-    ax2.set_xticklabels([f"{r['cn_name']}({r['currency']})" for _, r in cv.iterrows()], fontsize=9)
-    ax2.set_ylabel("银行零售摩擦成本（基点 bp，100 bp = 1%）")
-    ax2.set_ylim(0, 88)
-    ax2.set_title("(b) 四币种银行买卖点差与对 ECB 零售加点（含 ±1 日时移检验）", fontsize=10.5, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-    ax2.legend(fontsize=8.2, loc="upper left")
-    for bar in b3:
-        h = bar.get_height()
-        ax2.text(bar.get_x() + bar.get_width() / 2, h + 1.4, f"{h:.1f}", ha="center", va="bottom", fontsize=8, color=PAL["navy"])
-    for idx, bar in enumerate(b4):
-        h = bar.get_height() + shift_hi[idx]
-        ax2.text(bar.get_x() + bar.get_width() / 2, h + 1.4, f"{bar.get_height():.1f}", ha="center", va="bottom", fontsize=8, color=PAL["teal"], fontweight="bold")
-
-    fig.tight_layout()
-    fig.savefig(FIGURES_DIR / "fig02_cross_source_validation_and_markup.png", bbox_inches="tight")
-    plt.close(fig)
 
 
 def fig03_regime_clustering() -> None:
-    """Fig 3: Silhouette & Bootstrap ARI across K + USD/JPY colored market regimes."""
-    k_df = load_csv(VALIDATION_DIR / "clustering_k_stability.csv")
-    viz_df = load_csv(PROCESSED_DIR / "fx_with_regimes_for_viz.csv", parse_dates=["date"])
-    prof = load_csv(TABLES_DIR / "regime_cluster_profiles.csv")
-
-    fig = plt.figure(figsize=(13.4, 6.2))
-    gs = fig.add_gridspec(2, 2, height_ratios=[0.90, 1.25], hspace=0.34, wspace=0.20)
-    styles = {
-        "USD": (PAL["navy"], "o", "-"),
-        "JPY": (PAL["crimson"], "s", "--"),
-        "EUR": (PAL["teal"], "^", "-."),
-        "GBP": (PAL["amber"], "D", ":"),
-    }
-
-    ax_sil = fig.add_subplot(gs[0, 0])
-    ax_ari = fig.add_subplot(gs[0, 1])
-    for code, (col, mk, ls) in styles.items():
-        s = k_df[k_df["currency"] == code]
-        lbl = f"{CURRENCY_SCENARIOS[code]['cn_name']}({code})"
-        ax_sil.plot(s["k"], s["silhouette"], marker=mk, ls=ls, lw=1.7, ms=5.5, color=col, label=lbl)
-        ax_ari.plot(s["k"], s["bootstrap_ari_mean"], marker=mk, ls=ls, lw=1.7, ms=5.5, color=col, label=lbl)
-
-    for ax, ttl, ylab in [
-        (ax_sil, "(a) 训练集聚类质量评估（轮廓系数 Silhouette）", "轮廓系数（越高簇分离度越好）"),
-        (ax_ari, "(b) 聚类稳定性检验（20 次 80% Bootstrap ARI）", "平均调整兰德指数 ARI"),
-    ]:
-        ax.axvspan(2.82, 3.18, color=PAL["robust_shade"], alpha=0.6, zorder=0)
-        ax.axvline(3, color=PAL["teal"], ls="--", lw=1.0)
+    stability = load_csv(VALIDATION_DIR / "clustering_k_stability.csv")
+    daily = load_csv(PROCESSED_DIR / "fx_with_regimes_for_viz.csv", parse_dates=["date"])
+    profiles = load_csv(TABLES_DIR / "regime_cluster_profiles.csv")
+    fig, axes = plt.subplots(2, 2, figsize=(WIDTH, 5.25), layout="constrained")
+    for ax, col, title, ylabel in (
+        (axes[0, 0], "silhouette", "(a) 训练集聚类质量", "轮廓系数"),
+        (axes[0, 1], "bootstrap_ari_mean", "(b) 重抽样聚类稳定性", "平均调整兰德指数（ARI）"),
+    ):
+        panel(ax, title)
+        ax.axvspan(2.88, 3.12, color=SHADE, lw=0)
+        for code, (color, marker, ls) in CURRENCY_STYLES.items():
+            sub = stability.loc[stability["currency"].eq(code)].sort_values("k")
+            ax.plot(sub["k"], sub[col], color=color, marker=marker, ls=ls, lw=1.0, ms=3.7)
+        ax.set(xlabel="聚类簇数 K", ylabel=ylabel)
         ax.set_xticks([2, 3, 4, 5])
-        ax.set_xlabel("聚类簇数 K", fontsize=9)
-        ax.set_ylabel(ylab, fontsize=9)
-        ax.set_title(ttl, fontsize=10.5, fontweight="bold", color=PAL["navy"], loc="left", pad=6)
-        ax.legend(fontsize=8.2, ncol=2, loc="best")
-    ax_sil.annotate("USD 峰值 0.361", xy=(3, 0.3609), xytext=(3.35, 0.352),
-                    arrowprops=dict(arrowstyle="->", color=PAL["navy"], lw=0.9), fontsize=8, color=PAL["navy"], fontweight="bold")
-    ax_ari.annotate("USD ARI=0.970\nGBP K=4 更稳(0.872)", xy=(3, 0.7436), xytext=(2.15, 0.76),
-                    arrowprops=dict(arrowstyle="->", color=PAL["amber"], lw=0.9), fontsize=7.8, color=PAL["amber"])
+        ax.yaxis.set_major_locator(MaxNLocator(5))
+    fig.legend(handles=currency_legend(), loc="outside upper center", ncol=4,
+               columnspacing=1.4, handlelength=1.6)
 
-    regime_colors = {0: PAL["teal"], 1: PAL["amber"], 2: PAL["crimson"]}
-    for j, code in enumerate(["USD", "JPY"]):
-        ax = fig.add_subplot(gs[1, j])
-        sub = viz_df[viz_df["currency"] == code].sort_values("date")
-        scale_disp = 100.0 if code == "JPY" else 1.0
-        ax.plot(sub["date"], sub["sell_rate"] * scale_disp, color="#CBD5E1", lw=0.85, zorder=1)
-        p_sub = prof[prof["currency"] == code].set_index("regime_id")
-        for cid in [0, 1, 2]:
-            cs = sub[sub["regime_id"] == cid]
-            rate = p_sub.loc[cid, "train_5d_surge_rate_pct"]
-            nm = p_sub.loc[cid, "regime_name"]
-            ax.scatter(cs["date"], cs["sell_rate"] * scale_disp, s=11, color=regime_colors[cid],
-                       label=f"C{cid} {nm}（急涨率 {rate:.1f}%）", alpha=0.85, zorder=2)
-        ax.axvspan(pd.Timestamp("2026-01-01"), sub["date"].max(), color=PAL["test_shade"], alpha=0.45, zorder=0)
-        ax.axvline(pd.Timestamp("2026-01-01"), color=PAL["navy"], ls="--", lw=1.0)
-        ax.set_title(f"{'(c)' if j == 0 else '(d)'} {CURRENCY_SCENARIOS[code]['cn_name']}（{code}）市场状态映射（训练集拟合→2026 冻结外推）",
-                     fontsize=10.2, fontweight="bold", color=PAL["navy"], loc="left", pad=6)
-        ax.set_ylabel(f"中行卖出价（{CURRENCY_SCENARIOS[code]['unit_label']}）", fontsize=9)
+    split = pd.Timestamp(TEST_START)
+    for letter, code, ax in zip("cd", ("USD", "JPY"), axes[1]):
+        sub = daily.loc[daily["currency"].eq(code)].sort_values("date")
+        scale = 100 if code == "JPY" else 1
+        panel(ax, f"({letter}) {code} 市场状态与留出期外推")
+        ax.axvspan(split, sub["date"].max(), color=SHADE, lw=0)
+        ax.axvline(split, lw=0.65, color=GRAY, ls=":")
+        ax.plot(sub["date"], sub["sell_rate"] * scale, color="#B7BFC7", lw=0.55)
+        prof = profiles.loc[profiles["currency"].eq(code)].set_index("regime_id")
+        for cid, (color, marker) in enumerate(((TEAL, "o"), ("#99621F", "^"), ("#8B527F", "s"))):
+            days = sub.loc[sub["regime_id"].eq(cid)]
+            rate = prof.loc[cid, "train_5d_surge_rate_pct"]
+            ax.scatter(days["date"], days["sell_rate"] * scale, s=5.5, lw=0,
+                       color=color, marker=marker, alpha=0.78, label=f"C{cid} {rate:.1f}%")
         ax.xaxis.set_major_locator(mdates.YearLocator())
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-        ax.legend(fontsize=7.9, loc="best")
-
-    fig.savefig(FIGURES_DIR / "fig03_regime_clustering_and_stability.png", bbox_inches="tight")
-    plt.close(fig)
+        ax.yaxis.set_major_locator(MaxNLocator(5))
+        ax.set_ylabel(f"卖出价（{CURRENCY_SCENARIOS[code]['unit_label']}）")
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3, title="训练集各簇急涨率",
+                  title_fontsize=7, columnspacing=0.9, handletextpad=0.2, borderaxespad=0)
+    export(fig, "fig03_regime_clustering_and_stability.png")
 
 
 def fig04_ablation_and_coefs() -> None:
-    """Fig 4: 2026 isolated test ablation (per-currency PR-AUC lift) + F3 coefficient heatmap with group dividers."""
-    test_ab = load_csv(TABLES_DIR / "classification_test2026_ablation.csv")
-    coef_df = load_csv(TABLES_DIR / "logreg_f3_coefficients.csv")
-
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 5.1), gridspec_kw={"width_ratios": [1.12, 1.0]})
-
-    # (a) Per-currency PR-AUC ratio vs random prevalence baseline (shows currency heterogeneity transparently!)
+    test = load_csv(TABLES_DIR / "classification_test2026_ablation.csv")
+    coefficients = load_csv(TABLES_DIR / "logreg_f3_coefficients.csv")
+    fig, (ax, heat) = plt.subplots(
+        1, 2, figsize=(WIDTH, 4.35), layout="constrained",
+        gridspec_kw={"width_ratios": [0.97, 1.13]},
+    )
+    panel(ax, "(a) 2026 留出集消融对比")
     specs = [
-        ("Baseline", "Baseline_MA20Rule", "基线: 20日均线", PAL["slate"]),
-        ("F1", "LogReg", "F1(单币价格) 逻辑回归", PAL["steel"]),
-        ("F2", "LogReg", "F2(+聚类距离) 逻辑回归", PAL["teal"]),
-        ("F3", "LogReg", "F3(+多源宏观) 逻辑回归", PAL["navy"]),
-        ("F3", "DecisionTree", "F3(+多源宏观) 决策树", PAL["amber"]),
+        ("Baseline", "Baseline_MA20Rule", "20 日均线", "#A1A9B2", ""),
+        ("F1", "LogReg", "F1 逻辑回归", "#6F96B9", "//"),
+        ("F2", "LogReg", "F2 逻辑回归", TEAL, ".."),
+        ("F3", "LogReg", "F3 逻辑回归", NAVY, ""),
+        ("F3", "DecisionTree", "F3 决策树", "#99621F", "xx"),
     ]
-    currencies = ["USD", "EUR", "GBP", "JPY"]
-    x = np.arange(len(currencies))
-    w = 0.155
-    base_pr = {
-        c: float(test_ab[(test_ab["currency"] == c) & (test_ab["model_family"] == "Baseline_Prevalence")]["pr_auc"].iloc[0])
-        for c in currencies
-    }
+    order = list(CURRENCIES)
+    base = test.loc[test["model_family"].eq("Baseline_Prevalence")].set_index("currency").loc[order, "pr_auc"]
+    x = np.arange(len(order))
+    width = 0.16
+    for i, (features, family, label, color, hatch) in enumerate(specs):
+        rows = test.loc[test["feature_set"].eq(features) & test["model_family"].eq(family)]
+        lift = rows.set_index("currency").loc[order, "pr_auc"] / base
+        ax.bar(x + (i - 2) * width, lift, width=width, color=color, edgecolor="white",
+               linewidth=0.3, hatch=hatch, label=label, zorder=2)
+    ax.axhline(1, color=RED, lw=0.85, ls="--", label="随机基准")
+    ax.set_xticks(x, [f"{code}\n{base[code]:.1%}" for code in order])
+    ax.set(xlabel="币种及留出期正例率", ylabel="PR-AUC / 正例率（倍）")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2,
+              columnspacing=1.0, handlelength=1.2, borderaxespad=0)
 
-    for idx, (fset, mfam, lbl, col) in enumerate(specs):
-        lifts = []
-        for c in currencies:
-            v = float(test_ab[(test_ab["currency"] == c) & (test_ab["feature_set"] == fset) & (test_ab["model_family"] == mfam)]["pr_auc"].iloc[0])
-            lifts.append(v / base_pr[c])
-        bars = ax1.bar(x + (idx - 2) * w, lifts, width=w, color=col, alpha=0.9, label=lbl)
-        if fset == "F3" and mfam == "LogReg":
-            for b, val in zip(bars, lifts):
-                ax1.text(b.get_x() + b.get_width() / 2, val + 0.05, f"{val:.2f}×", ha="center", va="bottom",
-                         fontsize=8, fontweight="bold", color=PAL["navy"])
-        if fset == "F3" and mfam == "DecisionTree":
-            # Annotate JPY DT advantage
-            ax1.text(bars[3].get_x() + bars[3].get_width() / 2, lifts[3] + 0.05, f"{lifts[3]:.2f}×", ha="center",
-                     va="bottom", fontsize=7.8, fontweight="bold", color=PAL["amber"])
-
-    ax1.axhline(1.0, color=PAL["crimson"], ls="--", lw=1.1, label="随机先验基线（Lift = 1.00×）")
-    ax1.set_xticks(x)
-    ax1.set_xticklabels([f"{CURRENCY_SCENARIOS[c]['cn_name']}({c})\n正例率 {base_pr[c]*100:.1f}%" for c in currencies], fontsize=8.8)
-    ax1.set_ylabel("PR-AUC 相对随机先验提升倍数（PR-AUC / 正例率）", fontsize=9)
-    ax1.set_ylim(0, 3.65)
-    ax1.set_title("(a) 2026 独立测试集三层消融提升倍数（揭示币种异质性）", fontsize=10.3, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-    ax1.legend(fontsize=7.8, loc="upper right", ncol=1)
-
-    # (b) Standardized LogReg F3 coefficient heatmap with clear F1 / F2 / F3 dividers
-    feat_cn = {
-        "d1_log_sell": "1日对数涨幅",
-        "d5_log_sell": "5日对数涨幅",
-        "d20_log_sell": "20日对数涨幅",
-        "vol_5d": "5日波动率",
-        "vol_20d": "20日波动率",
-        "ma20_dev": "20日均线偏离",
-        "rel_spread": "中行相对买卖价差",
-        "dist_c0": "距低波簇C0距离",
-        "dist_c1": "距温波簇C1距离",
-        "dist_c2": "距高波簇C2距离",
-        "d1_cn_us_spread_2y_lag1": "中美2Y利差日变(t-1)",
-        "d1_cn_us_spread_10y_lag1": "中美10Y利差日变(t-1)",
-        "d1_usd_strength_ecb_lag1": "ECB美元强弱(t-1)",
-        "retail_markup_ecb_lag1": "中行对ECB加点(t-1)",
-    }
-    piv = coef_df.pivot(index="feature", columns="currency", values="std_coef").reindex(list(feat_cn.keys()))[["USD", "EUR", "GBP", "JPY"]]
-    vmax = float(np.nanmax(np.abs(piv.to_numpy())))
-    im = ax2.imshow(piv.to_numpy(), cmap="RdBu_r", vmin=-vmax, vmax=vmax, aspect="auto")
-    ax2.set_yticks(np.arange(len(piv)))
-    ax2.set_yticklabels([feat_cn[k] for k in piv.index], fontsize=8.5)
-    ax2.set_xticks(np.arange(4))
-    ax2.set_xticklabels(["美元\nUSD", "欧元\nEUR", "英镑\nGBP", "日元\nJPY"], fontsize=9)
-    # Horizontal separators between F1 (0..6), F2 (7..9), F3 (10..13)
-    ax2.axhline(6.5, color="#0F172A", lw=1.4)
-    ax2.axhline(9.5, color="#0F172A", lw=1.4)
-    ax2.text(3.58, 3.0, "F1\n单币", fontsize=8, fontweight="bold", color=PAL["slate"], va="center")
-    ax2.text(3.58, 8.0, "F2\n聚类", fontsize=8, fontweight="bold", color=PAL["teal"], va="center")
-    ax2.text(3.58, 11.5, "F3\n宏观", fontsize=8, fontweight="bold", color=PAL["navy"], va="center")
-    ax2.set_title("(b) F3 逻辑回归标准化系数热力图（2022–2025 训练集）", fontsize=10.3, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-    ax2.grid(False)
-    for r_i in range(piv.shape[0]):
-        for c_i in range(piv.shape[1]):
-            val = piv.iloc[r_i, c_i]
-            txt_col = "white" if abs(val) > vmax * 0.52 else "#0F172A"
-            ax2.text(c_i, r_i, f"{val:+.2f}", ha="center", va="center", fontsize=7.8, color=txt_col, fontweight="bold" if abs(val) >= 0.35 else "normal")
-    cbar = fig.colorbar(im, ax=ax2, fraction=0.042, pad=0.10)
-    cbar.set_label("标准化回归系数（正=推升急涨概率）", fontsize=8.5)
-
-    fig.tight_layout()
-    fig.savefig(FIGURES_DIR / "fig04_ablation_pr_roc_and_coefs.png", bbox_inches="tight")
-    plt.close(fig)
+    labels = [
+        "1 日对数涨幅", "5 日对数涨幅", "20 日对数涨幅", "5 日波动率", "20 日波动率",
+        "20 日均线偏离", "中行相对点差", "距低波簇 C0", "距中波簇 C1", "距高波簇 C2",
+        "中美 2 年利差变动", "中美 10 年利差变动", "ECB 美元强弱变动", "中行对 ECB 加点",
+    ]
+    matrix = coefficients.pivot(index="feature", columns="currency", values="std_coef")
+    matrix = matrix.loc[F1_COLS + F2_CLUSTER_DIST_COLS + F3_MACRO_COLS, order]
+    vmax = np.abs(matrix.to_numpy()).max()
+    heat.set_title("(b) F3 标准化系数（2022–2025）", loc="left", color=NAVY)
+    im = heat.imshow(matrix, cmap="RdBu_r", vmin=-vmax, vmax=vmax, aspect="auto")
+    heat.set_xticks(x, order)
+    heat.set_yticks(np.arange(len(matrix)), labels)
+    heat.tick_params(axis="y", length=0, pad=3)
+    for row, values in enumerate(matrix.to_numpy()):
+        for col, value in enumerate(values):
+            heat.text(col, row, f"{value:+.2f}", ha="center", va="center", fontsize=6.8,
+                      color="white" if abs(value) > 0.62 * vmax else INK)
+    for boundary in (6.5, 9.5):
+        heat.axhline(boundary, color=INK, lw=0.8)
+    bar = fig.colorbar(im, ax=heat, fraction=0.046, pad=0.05)
+    bar.locator = MaxNLocator(5)
+    bar.update_ticks()
+    heat.set_xlabel("分组依次为单币、聚类和宏观特征")
+    export(fig, "fig04_ablation_pr_roc_and_coefs.png")
 
 
 def fig05_cross_cycle_block_bootstrap() -> None:
-    """Fig 5: Dual-cycle paired cost & CVaR95 savings with 95% Moving Block Bootstrap error bars!"""
-    bb_val = load_csv(VALIDATION_DIR / "sens_block_bootstrap_val2023_2025.csv")
-    bb_26 = load_csv(VALIDATION_DIR / "sens_block_bootstrap_2026.csv")
-    val_sum = load_csv(TABLES_DIR / "strategy_val2023_2025_summary.csv")
-    t26_sum = load_csv(TABLES_DIR / "strategy_test2026_summary.csv")
+    comparisons = [("M1", "B1"), ("M3", "B1"), ("M1", "B2"), ("M3", "B2")]
+    fig, axes = plt.subplots(2, 2, figsize=(WIDTH, 5.25), sharey=True, layout="constrained")
+    handles = []
+    for model, baseline in comparisons:
+        color = STRATEGIES[model][1]
+        handles.append(Line2D([], [], marker="o" if baseline == "B1" else "s", color=color,
+                              markerfacecolor=color if baseline == "B1" else "white",
+                              ms=4, lw=1, label=f"{model} 相对 {baseline}"))
 
-    currencies = ["USD", "EUR", "GBP", "JPY"]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 4.7))
-    x = np.arange(len(currencies))
-    w = 0.28
+    for col, ((period, period_label), file_tag) in enumerate(zip(PERIODS, ("val2023_2025", "2026"))):
+        bb = load_csv(VALIDATION_DIR / f"sens_block_bootstrap_{file_tag}.csv").set_index(["comparison", "currency"])
+        summary = load_csv(TABLES_DIR / f"strategy_{period}_summary.csv")
+        budget = summary.loc[summary["strategy"].eq(STRATEGIES["B1"][0])].set_index("currency")["mean_cost_cny"]
+        scale = 1e4 / budget.loc[list(CURRENCIES)].to_numpy()
+        for row, (metric, metric_label) in enumerate((("mean", "均值"), ("cvar95", "CVaR95"))):
+            ax = axes[row, col]
+            panel(ax, f"({'abcd'[2 * row + col]}) {period_label} · {metric_label}", "x")
+            zero_line(ax, vertical=True)
+            for j, (model, baseline) in enumerate(comparisons):
+                comparison = f"{STRATEGIES[baseline][0]} - {STRATEGIES[model][0]}"
+                stats = bb.loc[comparison].loc[list(CURRENCIES)]
+                center = stats[f"{metric}_save_cny"].to_numpy() * scale
+                lo = stats[f"{metric}_ci95_lo"].to_numpy() * scale
+                hi = stats[f"{metric}_ci95_hi"].to_numpy() * scale
+                y = np.arange(len(CURRENCIES)) + (j - 1.5) * 0.18
+                color = STRATEGIES[model][1]
+                ax.hlines(y, lo, hi, color=color, lw=0.95, zorder=2)
+                ax.vlines(lo, y - 0.044, y + 0.044, color=color, lw=0.75, zorder=2)
+                ax.vlines(hi, y - 0.044, y + 0.044, color=color, lw=0.75, zorder=2)
+                ax.scatter(center, y, s=12, c=color if baseline == "B1" else "white",
+                           edgecolor=color, lw=0.85, marker="o" if baseline == "B1" else "s", zorder=3)
+                significant = stats[f"{metric}_p_holm"].to_numpy() < 0.05
+                for endpoint, yy in zip(np.maximum(hi, center)[significant], y[significant]):
+                    ax.annotate("*", (endpoint, yy), (3, 0), textcoords="offset points",
+                                color=color, weight="bold", fontsize=9, ha="left", va="center")
+            ax.set_yticks(np.arange(len(CURRENCIES)), CURRENCIES)
+            for boundary in (0.5, 1.5, 2.5):
+                ax.axhline(boundary, color="#E9EDF0", lw=0.5, zorder=0)
+            ax.xaxis.set_major_locator(MaxNLocator(5))
+            ax.set_ylim(3.46, -0.46)
+            ax.tick_params(axis="y", length=0, labelleft=True)
 
-    # Normalize RMB differences to basis points (bp) relative to LumpSum mean cost for fair cross-currency comparison!
-    def get_bp_bars(bb_df, sum_df, comp_str, metric_prefix):
-        vals, lo_err, hi_err = [], [], []
-        for c in currencies:
-            base_cost = float(sum_df[(sum_df["currency"] == c) & (sum_df["strategy"] == "B1_LumpSum")]["mean_cost_cny"].iloc[0])
-            r = bb_df[(bb_df["currency"] == c) & (bb_df["comparison"] == comp_str)].iloc[0]
-            v = r[f"{metric_prefix}_save_cny"] / base_cost * 10000.0
-            lo = r[f"{metric_prefix}_ci95_lo"] / base_cost * 10000.0
-            hi = r[f"{metric_prefix}_ci95_hi"] / base_cost * 10000.0
-            vals.append(v)
-            lo_err.append(max(0.0, v - lo))
-            hi_err.append(max(0.0, hi - v))
-        return np.array(vals), np.array([lo_err, hi_err])
-
-    # Panel (a): 2023-2025 Foreign-Currency Strengthening Cycle — M1 vs LumpSum (Mean & CVaR95 in bp)
-    v_mean_23, err_mean_23 = get_bp_bars(bb_val, val_sum, "B1_LumpSum - M1_LogRegF3_Alert", "mean")
-    v_cvar_23, err_cvar_23 = get_bp_bars(bb_val, val_sum, "B1_LumpSum - M1_LogRegF3_Alert", "cvar95")
-    b1 = ax1.bar(x - w / 2, v_mean_23, width=w, yerr=err_mean_23, capsize=3.5, color=PAL["steel"], alpha=0.88,
-                 error_kw={"elinewidth": 1.1, "ecolor": "#0F172A"}, label="M1 相对一次性购汇：均费节约 (bp)")
-    b2 = ax1.bar(x + w / 2, v_cvar_23, width=w, yerr=err_cvar_23, capsize=3.5, color=PAL["teal"], alpha=0.92,
-                 error_kw={"elinewidth": 1.1, "ecolor": "#0F172A"}, label="M1 相对一次性购汇：CVaR95 降幅 (bp)")
-    ax1.axhline(0, color="#0F172A", lw=0.9)
-    ax1.set_xticks(x)
-    ax1.set_xticklabels([f"{CURRENCY_SCENARIOS[c]['cn_name']}({c})" for c in currencies], fontsize=9.2)
-    ax1.set_ylabel("相对本金节约 / 尾部风险降幅（基点 bp，正值=更优）", fontsize=9)
-    ax1.set_ylim(-120, 148)
-    ax1.set_title("(a) 2023–2025 外币偏强期：M1 相对到期一次性（含 95% 分块 CI）", fontsize=10.2, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-    ax1.legend(fontsize=8.2, loc="lower left")
-    for idx in range(len(currencies)):
-        if v_cvar_23[idx] - err_cvar_23[0, idx] > 0:
-            ax1.text(x[idx] + w / 2, v_cvar_23[idx] + err_cvar_23[1, idx] + 3.5, "*", ha="center", va="bottom",
-                     fontsize=12, fontweight="bold", color=PAL["teal"])
-
-    # Panel (b): 2026 Isolated RMB Appreciation Cycle — M1 vs Mechanical Equal DCA (B2) & M1 vs LumpSum (Mean in bp)
-    v_dca_26, err_dca_26 = get_bp_bars(bb_26, t26_sum, "B2_EqualDCA - M1_LogRegF3_Alert", "mean")
-    v_dca_cvar_26, err_dca_cvar_26 = get_bp_bars(bb_26, t26_sum, "B2_EqualDCA - M1_LogRegF3_Alert", "cvar95")
-    v_lump_26, err_lump_26 = get_bp_bars(bb_26, t26_sum, "B1_LumpSum - M1_LogRegF3_Alert", "mean")
-
-    w3 = 0.24
-    ax2.bar(x - w3, v_dca_26, width=w3, yerr=err_dca_26, capsize=3.0, color=PAL["navy"], alpha=0.9,
-            error_kw={"elinewidth": 1.0, "ecolor": "#0F172A"}, label="M1 相对等额分批(B2)：均费节约 (bp)")
-    ax2.bar(x, v_dca_cvar_26, width=w3, yerr=err_dca_cvar_26, capsize=3.0, color=PAL["teal"], alpha=0.9,
-            error_kw={"elinewidth": 1.0, "ecolor": "#0F172A"}, label="M1 相对等额分批(B2)：CVaR95 降幅 (bp)")
-    ax2.bar(x + w3, v_lump_26, width=w3, yerr=err_lump_26, capsize=3.0, color=PAL["amber"], alpha=0.85,
-            error_kw={"elinewidth": 1.0, "ecolor": "#0F172A"}, label="M1 相对一次性购汇：保费机会成本 (bp)")
-    ax2.axhline(0, color="#0F172A", lw=0.9)
-    ax2.set_xticks(x)
-    ax2.set_xticklabels([f"{CURRENCY_SCENARIOS[c]['cn_name']}({c})" for c in currencies], fontsize=9.2)
-    ax2.set_ylabel("相对本金成本差异（基点 bp，正值=M1更优）", fontsize=9)
-    ax2.set_ylim(-175, 118)
-    ax2.set_title("(b) 2026 人民币升值测试期：M1 相对等额 B2 与一次性（95% 分块 CI）", fontsize=10.2, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-    ax2.legend(fontsize=7.8, loc="lower left")
-    for idx in range(len(currencies)):
-        if v_dca_26[idx] - err_dca_26[0, idx] > 0:
-            ax2.text(x[idx] - w3, v_dca_26[idx] + err_dca_26[1, idx] + 3.0, "*", ha="center", va="bottom",
-                     fontsize=12, fontweight="bold", color=PAL["navy"])
-
-    fig.tight_layout()
-    fig.savefig(FIGURES_DIR / "fig05_strategy_cost_and_cvar_comparison.png", bbox_inches="tight")
-    plt.close(fig)
+    for row in axes:
+        left = min(ax.get_xlim()[0] for ax in row)
+        right = max(ax.get_xlim()[1] for ax in row)
+        for ax in row:
+            ax.set_xlim(left, right + (right - left) * 0.075)
+    for ax in axes[-1]:
+        ax.set_xlabel("基准策略 − 模型策略（bp）")
+    fig.legend(handles=handles, loc="outside lower center", ncol=4, columnspacing=1.1,
+               title="以 B1 平均成本归一化，正值为节约\n95% 分块 Bootstrap 区间，* 为 Holm 校正后 p < 0.05",
+               title_fontsize=7)
+    export(fig, "fig05_strategy_cost_and_cvar_comparison.png")
 
 
-def fig06_rolling_cost_boxplots() -> None:
-    """Fig 6: Violin + Boxplot + CVaR95 red-diamond & Mean markers across 2026 rolling start dates."""
-    win_df = load_csv(TABLES_DIR / "strategy_test2026_rolling_windows.csv", parse_dates=["start_date"])
-    strat_order = ["B1_LumpSum", "B2_EqualDCA", "B3_MA20Rule", "M1_LogRegF3_Alert", "M2_LogRegF3_Hybrid"]
-    strat_names = ["B1\n到期一次性", "B2\n等额分批", "B3\n20日均线", "M1\n逻辑回归预警", "M2\n预警+等额混合"]
-    colors = [PAL["crimson"], PAL["slate"], PAL["amber"], PAL["navy"], PAL["teal"]]
 
-    fig, axes = plt.subplots(1, 2, figsize=(13.4, 5.2))
-    for idx, code in enumerate(["USD", "JPY"]):
-        ax = axes[idx]
-        sub = win_df[win_df["currency"] == code]
-        data_series = []
-        cvars, means = [], []
-        for s in strat_order:
-            g = sub[sub["strategy"] == s]
-            diff = (g["cost_cny"] - g["budget_start_cny"]).to_numpy()
-            data_series.append(diff)
-            cvars.append(compute_cvar_upper(diff, 0.95))
-            means.append(float(np.mean(diff)))
 
-        pos = np.arange(1, len(strat_order) + 1)
-        vp = ax.violinplot(data_series, positions=pos, widths=0.65, showmeans=False, showmedians=False, showextrema=False)
-        for body, col in zip(vp["bodies"], colors):
-            body.set_facecolor(col); body.set_alpha(0.24); body.set_edgecolor(col); body.set_linewidth(0.8)
 
-        bp = ax.boxplot(data_series, positions=pos, widths=0.28, patch_artist=True, tick_labels=strat_names, showfliers=False)
-        for patch, col in zip(bp["boxes"], colors):
-            patch.set_facecolor(col); patch.set_alpha(0.72); patch.set_edgecolor("#0F172A"); patch.set_linewidth(0.8)
-        for med in bp["medians"]:
-            med.set_color("white"); med.set_linewidth(1.6)
+def fig06_case_trajectories_and_cost_distribution() -> None:
+    replay = load_csv(TABLES_DIR / "case_replay_daily.csv", parse_dates=["start_date", "exec_date"])
+    replay = replay.loc[replay["currency"].eq("USD")]
+    fig, axes = plt.subplots(
+        2, 2, figsize=(WIDTH, 5.55), layout="constrained",
+        gridspec_kw={"width_ratios": [1.13, 1]},
+    )
+    horizontal = {"orientation": "horizontal"} if matplotlib.__version_info__ >= (3, 10) else {"vert": False}
+    for row, ((period, period_label), price_color) in enumerate(zip(PERIODS, (GRAY, RED))):
+        trace, dist = axes[row]
+        case = replay.loc[replay["period"].eq(period)].sort_values("day_idx")
+        b1 = case.loc[case["strategy"].eq(STRATEGIES["B1"][0])]
+        start, end = b1["start_date"].iloc[0], b1["exec_date"].iloc[-1]
+        panel(trace, f"({'ac'[row]}) {period_label}")
+        price = right_axis(trace, "中行卖出价（元/美元）", price_color)
+        trace.set_zorder(price.get_zorder() + 1)
+        trace.patch.set_visible(False)
+        price.plot(b1["exec_date"], b1["sell_rate_exec"], color=price_color,
+                   alpha=0.8, ls=(0, (3, 2.5)), lw=1.0)
+        lo, hi = b1["sell_rate_exec"].agg(["min", "max"])
+        spread = hi - lo
+        price.set_ylim(lo - 0.15 * spread, hi + 0.56 * spread)
+        price.yaxis.set_major_locator(MaxNLocator(5, prune="upper"))
+        for code in ("B1", "B2", "M1", "M3"):
+            strategy, color, ls, _ = STRATEGIES[code]
+            days = case.loc[case["strategy"].eq(strategy)]
+            dates = [start, *days["exec_date"]]
+            completed = np.r_[0, days["cum_frac"].to_numpy()]
+            cost = days["cum_cost_cny"].iloc[-1]
+            trace.step(dates, completed, where="post", color=color, ls=ls, lw=1.4,
+                       label=f"{code}  {cost:,.0f}")
+        trace.set(ylim=(-0.035, 1.045), ylabel="累计购汇进度", xlabel=f"执行日期（{start.year} 年）")
+        trace.set_yticks(np.linspace(0, 1, 5))
+        trace.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+        trace.set_xticks([start, start + (end - start) * 0.34, start + (end - start) * 0.68, end])
+        trace.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d"))
+        trace.margins(x=0.035)
+        trace.legend(title="窗口终值成本（元）", title_fontsize=7, ncol=2, loc="upper left",
+                     frameon=True, facecolor="white", edgecolor="#D6DDE4", framealpha=0.97,
+                     borderpad=0.40, handlelength=1.7, columnspacing=0.65, handletextpad=0.45)
 
-        ax.scatter(pos, means, marker="o", s=34, facecolor="white", edgecolor="#0F172A", lw=1.2, zorder=5, label="均值偏差")
-        ax.scatter(pos, cvars, marker="D", s=42, color=PAL["crimson"], edgecolor="white", lw=0.7, zorder=6, label="最差 5% 上尾 CVaR95")
+        roll = load_csv(TABLES_DIR / f"strategy_{period}_rolling_windows.csv").query("currency == 'USD'")
+        samples = [
+            roll.loc[roll["strategy"].eq(strategy), "rel_vs_start_bp"].to_numpy()
+            for strategy, *_ in STRATEGIES.values()
+        ]
+        panel(dist, f"({'bd'[row]}) 滚动成本分布（n={len(samples[0])}）", "x")
+        positions = np.arange(len(STRATEGIES))
+        violins = dist.violinplot(samples, positions=positions, widths=0.77, showextrema=False, **horizontal)
+        boxes = dist.boxplot(samples, positions=positions, widths=0.2,
+                             patch_artist=True, manage_ticks=False, showfliers=False,
+                             medianprops={"color": INK, "linewidth": 1.05},
+                             whiskerprops={"color": GRAY, "linewidth": 0.65},
+                             capprops={"color": GRAY, "linewidth": 0.65}, zorder=3, **horizontal)
+        for body, box, (_, color, _, _) in zip(violins["bodies"], boxes["boxes"], STRATEGIES.values()):
+            body.set_facecolor(color)
+            body.set_edgecolor(color)
+            body.set_alpha(0.23)
+            body.set_linewidth(0.8)
+            box.set(facecolor="white", edgecolor=color, linewidth=0.8)
+        cvars = [compute_cvar_upper(sample) for sample in samples]
+        dist.vlines(cvars, positions - 0.30, positions + 0.30, color=RED, lw=1.8, zorder=5)
+        zero_line(dist, vertical=True)
+        dist.set_yticks(positions, list(STRATEGIES))
+        dist.set(ylim=(5.60, -0.60), xlabel="相对首日预算的成本偏移（bp）")
+        dist.tick_params(axis="y", length=0)
+        dist.xaxis.set_major_locator(MaxNLocator(5))
 
-        feel = CURRENCY_SCENARIOS[code]["alert_cny_feel"]
-        ax.axhline(0, color=PAL["navy"], ls="--", lw=1.0, label="起购日预算基准线 (0元)")
-        ax.axhline(feel, color=PAL["crimson"], ls=":", lw=1.05, label="体感超支警戒线（USD:+2900元 / JPY:+500元）")
-        ax.axhspan(feel, ax.get_ylim()[1] * 1.05, color="#FEE2E2", alpha=0.35, zorder=0)
-
-        meta = CURRENCY_SCENARIOS[code]
-        ax.set_title(f"{'(a)' if idx == 0 else '(b)'} {meta['cn_name']}({code}) {meta['scenario_name']}（M={int(meta['amount_fx']):,}，n={len(data_series[0])} 滚动窗）",
-                     fontsize=10.2, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-        ax.set_ylabel("相对起购日预算的人民币超支 / 节约额（元，负值=省钱）", fontsize=9)
-        ax.tick_params(axis="x", labelsize=8.8)
-
-    handles, leg_labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, leg_labels, loc="upper center", ncol=4, fontsize=8.4, bbox_to_anchor=(0.5, 1.02))
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
-    fig.savefig(FIGURES_DIR / "fig06_rolling_cost_distribution_box.png", bbox_inches="tight")
-    plt.close(fig)
+    dist_axes = axes[:, 1]
+    xlim = (min(ax.get_xlim()[0] for ax in dist_axes), max(ax.get_xlim()[1] for ax in dist_axes))
+    for ax in dist_axes:
+        ax.set_xlim(xlim)
+    fig.legend(handles=[
+        Line2D([], [], color=GRAY, ls="--", lw=1, label="执行日中行现汇卖出价"),
+        Line2D([], [], color=RED, marker="|", ms=9, mew=1.6, ls="none", label="最差 5% 平均成本偏移（CVaR95）"),
+    ], loc="outside lower center", ncol=2)
+    export(fig, "fig06_usd_2026_trajectory_and_cost_dist.png")
 
 
 def fig07_sensitivity_curves() -> None:
-    """Fig 7: Sensitivity across purchase horizon T and alert threshold tau with highlighted robust plateau."""
-    win_sens = load_csv(VALIDATION_DIR / "sens_window_T.csv")
-    tau_sens = load_csv(VALIDATION_DIR / "sens_threshold_tau.csv")
+    windows = load_csv(VALIDATION_DIR / "sens_window_T.csv").query("currency == 'USD'")
+    thresholds = load_csv(VALIDATION_DIR / "sens_threshold_tau.csv").query("currency == 'USD'").sort_values("tau")
+    fig, (ax, risk_ax) = plt.subplots(1, 2, figsize=(WIDTH, 3.45), layout="constrained")
+    panel(ax, "(a) 美元购汇窗口长度")
+    ax.axvspan(27, 63, color=SHADE, lw=0)
+    for code in ("B1", "B2", "M1", "M2", "M3"):
+        strategy, color, ls, marker = STRATEGIES[code]
+        sub = windows.loc[windows["strategy"].eq(strategy)].sort_values("window_days")
+        ax.plot(sub["window_days"], sub["cvar95_cost_cny"] / 1e4, color=color,
+                ls=ls, marker=marker, lw=1, ms=3.5, label=code)
+    ax.set(xlabel="窗口长度（交易日）", ylabel="CVaR95（万元）")
+    ax.set_xticks(sorted(windows["window_days"].unique()))
+    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.2),
+              columnspacing=0.9, borderaxespad=0, handlelength=1.4)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.6))
+    panel(risk_ax, "(b) 美元预警阈值")
+    risk_ax.axvspan(0.30, 0.50, color=SHADE, lw=0)
+    risk_ax.axvline(0.5, color=GRAY, lw=0.8, ls=":")
+    tau = thresholds["tau"]
+    lines = []
+    for code in ("M1", "M2"):
+        _, color, ls, marker = STRATEGIES[code]
+        line, = risk_ax.plot(tau, thresholds[f"{code.lower()}_cvar95_cny"] / 1e4, color=color,
+                             ls=ls, marker=marker, lw=1.2, ms=3.5, label=f"{code} 尾部成本")
+        lines.append(line)
+    risk_ax.set(xlabel=r"预警阈值 $\tau$", ylabel="CVaR95（万元）")
+    risk_ax.set_xticks([0.1, 0.3, 0.5, 0.7, 0.9])
+    twin = right_axis(risk_ax, "预警率 / 召回率（%）", RED)
+    twin.plot(tau, thresholds["alert_rate"] * 100, ls="--", color=RED, lw=0.9,
+              marker="x", ms=3.3, label="预警触发率")
+    twin.plot(tau, thresholds["recall"] * 100, ls=":", color="#8B527F", lw=1.1,
+              marker="+", ms=3.6, label="正类召回率")
+    twin.set(ylim=(-6, 106), yticks=[0, 25, 50, 75, 100])
+    lines.extend(twin.lines)
+    risk_ax.legend(lines, [line.get_label() for line in lines], ncol=2, loc="upper center",
+                   bbox_to_anchor=(0.5, -0.2), columnspacing=0.75, borderaxespad=0, handlelength=1.45)
+    export(fig, "fig07_sensitivity_window_and_threshold.png")
 
-    # (a) Window T sensitivity on USD ($40,000)
-    usd_w = win_sens[win_sens["currency"] == "USD"]
-    for sid, lbl, col, mk, ls in [
-        ("B1_LumpSum", "B1 到期一次性", PAL["crimson"], "^", "--"),
-        ("B2_EqualDCA", "B2 等额分批", PAL["slate"], "s", ":"),
-        ("M1_LogRegF3_Alert", "M1 逻辑回归预警(F3)", PAL["navy"], "o", "-"),
-        ("M2_LogRegF3_Hybrid", "M2 预警+等额混合(F3)", PAL["teal"], "D", "-."),
-    ]:
-        s = usd_w[usd_w["strategy"] == sid].sort_values("window_days")
-        ax1.plot(s["window_days"], s["cvar95_cost_cny"] / 10000.0, marker=mk, ls=ls, lw=1.9, ms=5.5, color=col, label=lbl)
-    ax1.axvspan(28, 63, color=PAL["robust_shade"], alpha=0.45, zorder=0, label="中短窗 M1 优尾区 (T≤60d)")
-    ax1.set_xticks([30, 45, 60, 90, 120])
-    ax1.set_xlabel("提前购汇窗口长度 T（交易日）", fontsize=9)
-    ax1.set_ylabel("最差 5% 尾部总成本 CVaR95（万元人民币）", fontsize=9)
-    ax1.set_title("(a) 购汇提前窗口 T 敏感性（2026 美元学费 $40,000）", fontsize=10.3, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
-    ax1.legend(fontsize=8.0, loc="lower left")
 
-    # (b) Threshold tau sensitivity on USD
-    usd_t = tau_sens[tau_sens["currency"] == "USD"].sort_values("tau")
-    ax2.axvspan(0.30, 0.50, color=PAL["robust_shade"], alpha=0.5, zorder=0, label="CVaR95 稳健平坦带 τ∈[0.30, 0.50]")
-    l1 = ax2.plot(usd_t["tau"], usd_t["m1_cvar95_cny"] / 10000.0, marker="o", lw=2.0, color=PAL["navy"], label="M1 预警分批 CVaR95（左轴，万元）")
-    l2 = ax2.plot(usd_t["tau"], usd_t["m2_cvar95_cny"] / 10000.0, marker="D", lw=1.7, ls="-.", color=PAL["teal"], label="M2 混合分批 CVaR95（左轴，万元）")
-    ax2.axvline(0.50, color=PAL["slate"], ls="--", lw=1.0)
-    ax2.set_ylim(27.64, 27.905)
-    ax2.annotate("τ=0.40 谷值 (27.66万元)", xy=(0.40, 27.6603), xytext=(0.52, 27.652),
-                 arrowprops=dict(arrowstyle="->", color=PAL["navy"], lw=0.95), fontsize=8.2, color=PAL["navy"], fontweight="bold")
-    ax2.set_xlabel("逻辑回归风险预警概率阈值 τ", fontsize=9)
-    ax2.set_ylabel("最差 5% 尾部总成本 CVaR95（万元人民币）", fontsize=9, color=PAL["navy"])
+def hgb_holdout_probabilities(signals: pd.DataFrame) -> np.ndarray:
+    # Step 05 currently stores HGB scores in the diagnostics table only.
+    if "p_shallow_hgb" in signals:
+        return signals["p_shallow_hgb"].to_numpy()
+    features = load_csv(PROCESSED_DIR / "fx_features_clean.csv", parse_dates=["date"])
+    usd = features.loc[features["currency"].eq("USD")]
+    train, _, _ = make_purged_split(usd, FINAL_TRAIN_END, TEST_START, TEST_END)
+    with threadpool_limits(limits=1):
+        x_train, x_test, _ = build_fold_matrices(train, signals, "F3")
+        _, probabilities = fit_predict_model("Shallow-HGB", "fixed", x_train, train["y"].to_numpy(), x_test)
+    return probabilities
 
-    ax2_r = ax2.twinx()
-    ax2_r.spines["top"].set_visible(False)
-    ax2_r.spines["right"].set_visible(True)
-    ax2_r.spines["right"].set_color(PAL["amber"])
-    l3 = ax2_r.plot(usd_t["tau"], usd_t["alert_rate"] * 100.0, ls="--", marker="x", lw=1.35, color=PAL["amber"], label="预警触发率（右轴，%）")
-    l4 = ax2_r.plot(usd_t["tau"], usd_t["recall"] * 100.0, ls=":", marker="+", lw=1.45, color=PAL["crimson"], label="正类召回率（右轴，%）")
-    ax2_r.set_ylabel("预警触发率 / 召回率（%）", fontsize=9, color=PAL["amber"])
-    ax2_r.grid(False)
 
-    h1, lb1 = ax2.get_legend_handles_labels()
-    h2, lb2 = ax2_r.get_legend_handles_labels()
-    ax2.legend(h1 + h2, lb1 + lb2, loc="center right", fontsize=7.6)
-    ax2.set_title("(b) 预警概率阈值 τ 敏感性（尾部成本 vs 预警频率权衡）", fontsize=10.3, fontweight="bold", color=PAL["navy"], loc="left", pad=8)
+def pareto_front(points: pd.DataFrame) -> pd.DataFrame:
+    """Minimize both costs and retain one copy of each efficient coordinate."""
+    ordered = points.sort_values(["mean", "cvar"])
+    lower_than_previous = ordered["cvar"].lt(ordered["cvar"].cummin().shift(fill_value=np.inf))
+    return ordered.loc[lower_than_previous]
 
-    fig.tight_layout()
-    fig.savefig(FIGURES_DIR / "fig07_sensitivity_window_and_threshold.png", bbox_inches="tight")
-    plt.close(fig)
+
+
+
+
+def fig08_algorithm_upgrade() -> None:
+    scores = load_csv(TABLES_DIR / "test2026_daily_signals.csv", parse_dates=["date"])
+    usd = scores.loc[scores["currency"].eq("USD")].dropna(subset=["y_true_5d"]).sort_values("date")
+    y = usd["y_true_5d"].to_numpy()
+    prior = usd["train_base_rate"].to_numpy()
+    q = float(prior[0])
+    if not np.allclose(prior, q):
+        raise ValueError("Expected one frozen training event rate for the USD holdout.")
+    diagnostics = load_csv(TABLES_DIR / "classification_calibration_and_upgrade.csv")
+    metrics = diagnostics.loc[diagnostics["currency"].eq("USD")].set_index("model")
+    bic = load_csv(VALIDATION_DIR / "gmm_bic_comparison.csv")
+    bic = bic.loc[bic["covariance_type"].eq("diag") & bic["k"].between(2, 5)]
+    fig, (cal, tradeoff) = plt.subplots(1, 2, figsize=(WIDTH, 4.35), layout="constrained")
+    panel(cal, "(a) 2026 美元留出期概率校准")
+    ideal, = cal.plot([0, 1], [0, 1], color="#959DA6", ls="--", lw=0.8, zorder=1, label="理想校准")
+    models = (
+        ("LogReg_F3", "平衡 LogReg F3", usd["p_logreg_f3"].to_numpy(), NAVY, "o", "-"),
+        ("Prior_LogReg_F3", "F3 贝叶斯先验还原", usd["p_logreg_f3_cal"].to_numpy(), TEAL, "s", "--"),
+        ("Platt_LogReg_F3", "无约束 Platt（斜率<0）", usd["p_logreg_f3_platt_unconstrained"].to_numpy(), RED, "X", ":"),
+        ("Shallow-HGB", "Shallow-HGB", hgb_holdout_probabilities(usd), "#99621F", "^", "-."),
+    )
+    n_bins = 5
+    x_max, y_max = 0.0, 0.0
+    for model, label, probabilities, color, marker, ls in models:
+        score = metrics.loc[model]
+        check = compute_calibration_diagnostics(y, probabilities, prior, n_bins=n_bins)
+        if int(score["n"]) != len(y) or not np.allclose(
+            [check["brier"], check["ece"]], score[["brier", "ece"]].to_numpy(dtype=float), atol=2e-6, rtol=0
+        ):
+            raise ValueError(f"USD {model} probabilities do not match the saved holdout diagnostics.")
+        bins = np.minimum((probabilities * n_bins).astype(int), n_bins - 1)
+        curve = pd.DataFrame({"forecast": probabilities, "actual": y}).groupby(bins).mean()
+        cal.plot(curve["forecast"], curve["actual"], color=color, marker=marker,
+                 ls=ls, lw=1.2, ms=4.2, zorder=3,
+                 label=f"{label}  {score['brier']:.3f} / {score['ece']:.3f}")
+        x_max = max(x_max, curve["forecast"].max())
+        y_max = max(y_max, curve["actual"].max())
+    limit = min(1.0, max(0.64, x_max + 0.045, y_max + 0.045))
+    cal.set(xlim=(-0.02, limit), ylim=(-0.025, limit),
+            xlabel="组内平均预测概率", ylabel="实际急涨频率")
+    for axis in (cal.xaxis, cal.yaxis):
+        axis.set_major_locator(MaxNLocator(5))
+        axis.set_major_formatter(PercentFormatter(1, decimals=0))
+    cal.legend(handles=[*cal.lines[1:], ideal], loc="upper center", bbox_to_anchor=(0.5, -0.17),
+               title=f"5 个等宽箱 · Brier / ECE（n={len(y)}）",
+               title_fontsize=7, handlelength=1.8, borderaxespad=0)
+
+    bic_ax = cal.inset_axes([0.14, 0.53, 0.38, 0.40])
+    bic_ax.set_title("对角 GMM 的 BIC", fontsize=7.2, loc="left", pad=3)
+    for code, (color, marker, ls) in CURRENCY_STYLES.items():
+        sub = bic.loc[bic["currency"].eq(code)].sort_values("k")
+        bic_ax.plot(sub["k"], sub["bic"] / 1000, color=color, ls=ls, lw=0.85, marker=marker, ms=2.8)
+    bic_ax.set_xticks([2, 3, 4, 5])
+    bic_ax.set(xlabel="K", ylabel="BIC（千）", yticks=[13, 16, 19])
+    bic_ax.xaxis.label.set_size(6.5)
+    bic_ax.yaxis.label.set_size(6.5)
+    bic_ax.tick_params(labelsize=6.5, pad=1.5, length=2)
+    bic_ax.legend(handles=currency_legend(), loc="upper left", bbox_to_anchor=(1.02, 1.0),
+                  fontsize=6.3, handlelength=1.25, labelspacing=0.3, borderaxespad=0)
+
+    panel(tradeoff, "(b) 美元购汇成本的帕累托权衡")
+    offsets = (
+        {"B1": (-5, 5), "B2": (-14, -2), "B3": (12, -7), "M1": (16, 5), "M2": (-10, 7), "M3": (10, -5)},
+        {"B1": (-5, 5), "B2": (5, 0), "B3": (-5, 4), "M1": (5, -4), "M2": (6, -1), "M3": (6, -1)},
+    )
+    period_handles = []
+    zero_line(tradeoff)
+    zero_line(tradeoff, vertical=True)
+    for (period, _), label, marker, linestyle, line_color, offsets_per_period in zip(
+        PERIODS, ("2023–2025", "2026"), ("o", "^"), ("-", "--"), (NAVY, RED), offsets,
+    ):
+        summary = load_csv(TABLES_DIR / f"strategy_{period}_summary.csv")
+        selected = summary.loc[summary["currency"].eq("USD")].set_index("strategy")
+        costs = selected.loc[[row[0] for row in STRATEGIES.values()], ["mean_cost_cny", "cvar95_cost_cny"]]
+        costs.columns = ["mean", "cvar"]
+        costs.index = list(STRATEGIES)
+        points = (costs - costs.loc["B1"]) * (1e4 / costs.loc["B1", "mean"])
+        front = pareto_front(points)
+        tradeoff.plot(front["mean"], front["cvar"], color=line_color, ls=linestyle, lw=1.15, zorder=2)
+        period_handles.append(Line2D([], [], ls=linestyle, color=line_color, marker=marker,
+                                     markerfacecolor="white", ms=4.2, label=label))
+        for code, point in points.iterrows():
+            color = STRATEGIES[code][1]
+            tradeoff.scatter(point["mean"], point["cvar"], marker=marker,
+                             s=38 if period == "val2023_2025" else 16,
+                             facecolor="white" if period == "val2023_2025" else color,
+                             edgecolor=color, lw=0.9, zorder=4)
+            if code == "B1" and period == "test2026":
+                continue
+            dx, dy = offsets_per_period[code]
+            leader = {"arrowstyle": "-", "color": color, "lw": 0.5, "shrinkA": 1, "shrinkB": 3}
+            tradeoff.annotate(code, (point["mean"], point["cvar"]), (dx, dy),
+                              textcoords="offset points", ha="left" if dx > 0 else "right",
+                              va="center", fontsize=6.8, color=color,
+                              arrowprops=leader if period == "val2023_2025" and code != "B1" else None)
+    tradeoff.margins(x=0.19, y=0.11)
+    tradeoff.set(xlabel="相对 B1 的平均成本差（bp）", ylabel="相对 B1 的 CVaR95 差（bp）")
+    tradeoff.xaxis.set_major_locator(MaxNLocator(5))
+    tradeoff.yaxis.set_major_locator(MaxNLocator(6))
+    tradeoff.legend(handles=period_handles, loc="upper center", bbox_to_anchor=(0.5, -0.17),
+                    ncol=2, title="左下更优 · 连线为各期非支配前沿", title_fontsize=7,
+                    borderaxespad=0, columnspacing=1.3)
+
+    # On day one i=0, remaining=1 and n=T in Step 06. Under balanced odds,
+    # the M1 trigger p_raw=0.5 maps to p=q on the restored probability scale.
+    inset = tradeoff.inset_axes([0.12, 0.51, 0.54, 0.41])
+    p = np.unique(np.r_[np.linspace(0, 1, 301), q])
+    inset.set_title("首日执行响应", fontsize=7.2, loc="left", pad=3)
+    inset.step([0, q, 1], [0, 2, 2], where="post", color=NAVY, lw=1.1, label="M1")
+    inset.plot(p, 1 + (p - q) / (p + q), color=TEAL, ls="-.", lw=1.25, label="M3")
+    inset.axvline(q, color=GRAY, lw=0.75, ls=":")
+    inset.set(xlim=(0, 1), ylim=(-0.12, 2.22), xlabel=r"还原后概率 $p_i$", ylabel=r"$a_i(p_i)$")
+    inset.set_xticks([0, q, 1], ["0", r"$p=q$", "1"])
+    inset.get_xticklabels()[1].set_bbox({"facecolor": "white", "edgecolor": "none", "pad": 0.25})
+    inset.set_yticks([0, 1, 2])
+    inset.tick_params(labelsize=6.5, pad=1.5, length=2)
+    inset.xaxis.label.set_size(6.5)
+    inset.yaxis.label.set_size(6.5)
+    inset.legend(loc="center right", fontsize=6.3, handlelength=1.2, labelspacing=0.25)
+    export(fig, "fig08_algorithm_upgrade_gmm_calibration_m3.png")
 
 
 def main() -> None:
+    configure_style()
     ensure_dirs([FIGURES_DIR])
     fig01_four_currency_trends()
     fig02_cross_source_and_markup()
     fig03_regime_clustering()
     fig04_ablation_and_coefs()
     fig05_cross_cycle_block_bootstrap()
-    fig06_rolling_cost_boxplots()
+    fig06_case_trajectories_and_cost_distribution()
     fig07_sensitivity_curves()
-    print(f"[Step08] Generated 7 journal-grade 300-DPI academic figures in {FIGURES_DIR}!")
+    fig08_algorithm_upgrade()
+    print(f"[Step08] Generated 8 figures at {DPI} DPI in {FIGURES_DIR}")
 
 
 if __name__ == "__main__":

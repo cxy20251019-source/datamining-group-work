@@ -107,6 +107,7 @@ def block_bootstrap_paired_diff(
     n = len(a)
     if n < 2:
         return {
+            "mean_p": float("nan"), "cvar95_p": float("nan"),
             "mean_diff": float("nan"), "mean_ci_lo": float("nan"), "mean_ci_hi": float("nan"),
             "cvar95_diff": float("nan"), "cvar95_ci_lo": float("nan"), "cvar95_ci_hi": float("nan"),
         }
@@ -121,13 +122,21 @@ def block_bootstrap_paired_diff(
     boot_cvar_diffs = np.empty(n_boot, dtype=float)
     for k in range(n_boot):
         starts = rng.integers(0, n, size=n_blocks)
-        idx = np.concatenate([(s + np.arange(blk)) % n for s in starts])[:n]
+        idx = ((starts[:, None] + np.arange(blk)) % n).ravel()[:n]
         a_b = a[idx]
         b_b = b[idx]
         boot_mean_diffs[k] = float(np.mean(a_b - b_b))
         boot_cvar_diffs[k] = float(compute_cvar_upper(a_b, 0.95) - compute_cvar_upper(b_b, 0.95))
 
+    def two_sided_p(samples, observed):
+        # Recenter paired replicates under H0: difference = 0. Include
+        # the observed draw to avoid reporting zero Monte Carlo p-values.
+        extreme = np.count_nonzero(np.abs(samples - observed) >= abs(observed))
+        return (1 + extreme) / (1 + len(samples))
+
     return {
+        "mean_p": two_sided_p(boot_mean_diffs, obs_mean_diff),
+        "cvar95_p": two_sided_p(boot_cvar_diffs, obs_cvar_diff),
         "mean_diff": obs_mean_diff,
         "mean_ci_lo": float(np.quantile(boot_mean_diffs, alpha / 2.0)),
         "mean_ci_hi": float(np.quantile(boot_mean_diffs, 1.0 - alpha / 2.0)),
