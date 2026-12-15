@@ -1,6 +1,8 @@
 """Generate eight publication-width Chinese FX figures at 300 DPI."""
 from __future__ import annotations
 
+import argparse
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.dates as mdates
@@ -324,6 +326,9 @@ def fig05_cross_cycle_block_bootstrap() -> None:
 
     for col, ((period, period_label), file_tag) in enumerate(zip(PERIODS, ("val2023_2025", "2026"))):
         bb = load_csv(VALIDATION_DIR / f"sens_block_bootstrap_{file_tag}.csv").set_index(["comparison", "currency"])
+        expected = bb.index.get_level_values("currency").map(lambda code: CURRENCY_SCENARIOS[code]["window_days"])
+        if not bb["block_len"].eq(expected).all():
+            raise ValueError("Fig05 requires window-matched blocks (L=T). Rerun Step 07.")
         summary = load_csv(TABLES_DIR / f"strategy_{period}_summary.csv")
         budget = summary.loc[summary["strategy"].eq(STRATEGIES["B1"][0])].set_index("currency")["mean_cost_cny"]
         scale = 1e4 / budget.loc[list(CURRENCIES)].to_numpy()
@@ -363,7 +368,7 @@ def fig05_cross_cycle_block_bootstrap() -> None:
     for ax in axes[-1]:
         ax.set_xlabel("基准策略 − 模型策略（bp）")
     fig.legend(handles=handles, loc="outside lower center", ncol=4, columnspacing=1.1,
-               title="以 B1 平均成本归一化，正值为节约\n95% 分块 Bootstrap 区间，* 为 Holm 校正后 p < 0.05",
+               title="以 B1 平均成本归一化，正值为节约，窗口匹配块长 L=T\n95% 分块 Bootstrap 区间，* 为 Holm 校正后 p < 0.05",
                title_fontsize=7)
     export(fig, "fig05_strategy_cost_and_cvar_comparison.png")
 
@@ -635,9 +640,13 @@ def fig08_algorithm_upgrade() -> None:
     export(fig, "fig08_algorithm_upgrade_gmm_calibration_m3.png")
 
 
-def main() -> None:
+def main(*, fig05_only: bool = False) -> None:
     configure_style()
     ensure_dirs([FIGURES_DIR])
+    if fig05_only:
+        fig05_cross_cycle_block_bootstrap()
+        print(f"[Step08] Generated fig05 at {DPI} DPI in {FIGURES_DIR}")
+        return
     fig01_four_currency_trends()
     fig02_cross_source_and_markup()
     fig03_regime_clustering()
@@ -650,4 +659,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fig05-only", action="store_true", help="Refresh only the paired bootstrap forest plot")
+    main(fig05_only=parser.parse_args().fig05_only)

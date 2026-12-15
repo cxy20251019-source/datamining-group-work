@@ -258,6 +258,42 @@ def replay_extreme_window(signals: pd.DataFrame, windows: pd.DataFrame, period: 
     return pd.concat(frames, ignore_index=True)
 
 
+def evaluate_erm_policy_selection(val_sum_df: pd.DataFrame, test_sum_df: pd.DataFrame) -> pd.DataFrame:
+    """Select by validation J only. Positive test savings mean baseline J minus policy J."""
+    policies = [
+        "B1_LumpSum", "B2_EqualDCA", "B3_MA20Rule",
+        "M1_LogRegF3_Alert", "M2_LogRegF3_Hybrid", "M3_DynamicRiskBudget",
+    ]
+    keys = ["currency", "strategy"]
+    metrics = ["mean_cost_cny", "cvar95_cost_cny"]
+    index = pd.MultiIndex.from_product([val_sum_df["currency"].unique(), policies], names=keys)
+
+    def candidates(summary: pd.DataFrame) -> pd.DataFrame:
+        costs = summary.set_index(keys).reindex(index)[metrics]
+        if not np.isfinite(costs.to_numpy()).all():
+            raise ValueError("ERM requires finite costs for all six policies in both periods")
+        return costs
+
+    val, test = candidates(val_sum_df), candidates(test_sum_df)
+    frames = []
+    for risk in (0.0, 0.5, 1.0, 2.0):
+        scores = pd.DataFrame({"lambda": risk}, index=index)
+        for period, costs in (("val", val), ("test", test)):
+            # Step 06 costs are in cents. Half-cent precision covers the entire lambda grid.
+            objective = (costs["mean_cost_cny"] + risk * costs["cvar95_cost_cny"]).round(3)
+            scores[f"{period}_j_lambda"] = objective
+            scores[f"{period}_rank"] = objective.groupby(level="currency").rank(method="min").astype(int)
+        # Break validation ties in the fixed candidate order, independent of test ranks.
+        winners = scores["val_j_lambda"].groupby(level="currency").idxmin()
+        scores["is_val_optimal"] = index.isin(winners)
+        for baseline in policies[:2]:
+            ref = scores["test_j_lambda"].xs(baseline, level="strategy")
+            savings = scores["test_j_lambda"].rsub(ref, level="currency")
+            scores[f"test_j_save_vs_{baseline[:2].lower()}_cny"] = savings.round(3)
+        frames.append(scores.reset_index())
+    return pd.concat(frames, ignore_index=True)
+
+
 def main() -> None:
     ensure_dirs([TABLES_DIR])
     val_df = load_csv(TABLES_DIR / "val2023_2025_daily_signals.csv", parse_dates=["date"])
@@ -294,6 +330,7 @@ def main() -> None:
     save_csv(val_win_df, TABLES_DIR / "strategy_val2023_2025_rolling_windows.csv")
     save_csv(test_sum_df, TABLES_DIR / "strategy_test2026_summary.csv")
     save_csv(test_win_df, TABLES_DIR / "strategy_test2026_rolling_windows.csv")
+    save_csv(evaluate_erm_policy_selection(val_sum_df, test_sum_df), TABLES_DIR / "strategy_erm_j_lambda.csv")
 
     replay = pd.concat([
         replay_extreme_window(val_df, val_win_df, "val2023_2025"),

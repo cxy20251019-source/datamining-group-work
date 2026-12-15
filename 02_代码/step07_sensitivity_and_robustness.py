@@ -6,6 +6,8 @@ Implements the complete sensitivity & robustness grid (DeepSeek 1214 & GLM-5.4 s
 3. Target definition sensitivity: horizon h in {5, 10} x quantile q in {0.70, 0.80, 0.90}
 4. Rolling start-date distribution & 1,000x Bootstrap 95% CI on 2026 test period
 5. ECB vs BOC +/-1 day timezone shift stability test (for Defense Q&A #1)
+6. Paired block bootstrap at L=T and fixed lengths 10 and 30
+7. Weekday-only signal and execution calendar, with annual quote counts
 """
 from __future__ import annotations
 
@@ -160,13 +162,15 @@ def run_ecb_shift_stability() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def run_block_bootstrap_paired(win_df: pd.DataFrame, block_len: int = 10) -> pd.DataFrame:
-    """Time-block bootstrap (block_len=10 trading days) for paired mean & CVaR95 differences.
-
-    Directly addresses overlapping rolling-window autocorrelation (GPT-6.3 Astra audit).
-    """
+def run_block_bootstrap_paired(
+    win_df: pd.DataFrame, block_len: int = 10, block_len_mode: str = "fixed",
+) -> pd.DataFrame:
+    """Paired circular bootstrap with a fixed length or each currency's purchase horizon."""
+    if block_len_mode not in ("fixed", "match_T"):
+        raise ValueError(f"Unknown block length mode: {block_len_mode}")
     rows = []
-    for code in CURRENCY_SCENARIOS:
+    for code, meta in CURRENCY_SCENARIOS.items():
+        length = meta["window_days"] if block_len_mode == "match_T" else block_len
         sub = win_df[win_df["currency"] == code].sort_values("start_date")
         piv = sub.pivot(index="start_date", columns="strategy", values="cost_cny").sort_index()
         for ref_s, tgt_s in [
@@ -181,13 +185,13 @@ def run_block_bootstrap_paired(win_df: pd.DataFrame, block_len: int = 10) -> pd.
         ]:
             if ref_s in piv.columns and tgt_s in piv.columns:
                 res = block_bootstrap_paired_diff(
-                    piv[ref_s].to_numpy(), piv[tgt_s].to_numpy(), block_len=block_len, n_boot=1000, seed=RANDOM_SEED
+                    piv[ref_s].to_numpy(), piv[tgt_s].to_numpy(), block_len=length, n_boot=1000, seed=RANDOM_SEED
                 )
                 rows.append({
                     "currency": code,
                     "comparison": f"{ref_s} - {tgt_s}",
                     "n_windows": len(piv),
-                    "block_len": block_len,
+                    "block_len": length,
                     "mean_save_cny": round(res["mean_diff"], 2),
                     "mean_ci95_lo": round(res["mean_ci_lo"], 2),
                     "mean_ci95_hi": round(res["mean_ci_hi"], 2),
@@ -208,6 +212,62 @@ def run_block_bootstrap_paired(win_df: pd.DataFrame, block_len: int = 10) -> pd.
     return result
 
 
+def run_block_length_sensitivity(val_win: pd.DataFrame, test_win: pd.DataFrame) -> pd.DataFrame:
+    """Keep fixed L=30 distinct from L=T even for JPY. Correct each run separately."""
+    frames = []
+    for period, windows in (("val2023_2025", val_win), ("test2026", test_win)):
+        for length in (10, 30, "match_T"):
+            if length == "match_T":
+                mode = "match_T"
+                result = run_block_bootstrap_paired(windows, block_len_mode=mode)
+            else:
+                mode = "fixed"
+                result = run_block_bootstrap_paired(windows, block_len=length)
+            result.insert(0, "block_len_mode", mode)
+            result.insert(0, "period", period)
+            frames.append(result)
+    return pd.concat(frames, ignore_index=True)
+
+
+def weekday_signals(signals: pd.DataFrame) -> pd.DataFrame:
+    """Keep fitted signals fixed and execute at the next available weekday quote."""
+    daily = signals.loc[signals["date"].dt.day_of_week < 5].sort_values(["currency", "date"]).copy()
+    # Friday may still point to a Saturday. Preserve valid terminal quotes beyond
+    # the last signal (e.g. 2026-12-15) and let Step 06 enforce the validation cut.
+    weekend = daily["next_day_date"].dt.day_of_week >= 5
+    by_currency = daily.groupby("currency")
+    for source, target in (("date", "next_day_date"), ("sell_rate", "next_day_sell_rate")):
+        daily.loc[weekend, target] = by_currency[source].shift(-1).loc[weekend]
+    return daily.loc[daily["next_day_date"].dt.day_of_week < 5]
+
+
+def run_weekday_only_robustness() -> pd.DataFrame:
+    strategies = ["B1_LumpSum", "B2_EqualDCA", "M1_LogRegF3_Alert", "M3_DynamicRiskBudget"]
+    frames = []
+    for period, deadline in (("val2023_2025", FINAL_TRAIN_END), ("test2026", None)):
+        signals = load_csv(TABLES_DIR / f"{period}_daily_signals.csv", parse_dates=["date", "next_day_date"])
+        daily = weekday_signals(signals)
+        for code, meta in CURRENCY_SCENARIOS.items():
+            _, summary = evaluate_rolling_windows(
+                daily[daily["currency"] == code], code, meta["window_days"],
+                meta["amount_fx"], meta["alert_cny_feel"], max_deadline_date=deadline,
+            )
+            frames.append(summary[summary["strategy"].isin(strategies)].assign(period=period))
+    return pd.concat(frames, ignore_index=True)[[
+        "period", "currency", "strategy", "window_days", "n_windows", "mean_cost_cny",
+        "cvar95_cost_cny", "mean_save_vs_lump_cny", "mean_save_vs_dca_cny", "cvar95_save_vs_lump_cny",
+    ]]
+
+
+def calendar_quote_days_audit(clean_df: pd.DataFrame) -> pd.DataFrame:
+    quotes = clean_df.loc[clean_df["sell_rate"].notna(), ["currency", "date"]].drop_duplicates()
+    quotes["year"] = quotes["date"].dt.year
+    quotes["weekend"] = quotes["date"].dt.day_of_week >= 5
+    return quotes.groupby(["currency", "year"], as_index=False).agg(
+        quote_days=("date", "size"), weekend_days=("weekend", "sum"),
+    )
+
+
 def main() -> None:
     ensure_dirs([VALIDATION_DIR])
     clean_df = load_csv(PROCESSED_DIR / "fx_features_clean.csv", parse_dates=["date"])
@@ -219,11 +279,17 @@ def main() -> None:
     save_csv(run_threshold_sensitivity(test_sig), VALIDATION_DIR / "sens_threshold_tau.csv")
     save_csv(run_label_hq_sensitivity(clean_df), VALIDATION_DIR / "sens_label_hq.csv")
     save_csv(run_rolling_start_bootstrap(test_win), VALIDATION_DIR / "sens_rolling_start_bootstrap.csv")
-    save_csv(run_block_bootstrap_paired(val_win, block_len=10), VALIDATION_DIR / "sens_block_bootstrap_val2023_2025.csv")
-    save_csv(run_block_bootstrap_paired(test_win, block_len=10), VALIDATION_DIR / "sens_block_bootstrap_2026.csv")
+    blocks = run_block_length_sensitivity(val_win, test_win)
+    save_csv(blocks, VALIDATION_DIR / "sens_block_length_L.csv")
+    primary = blocks[blocks["block_len_mode"] == "match_T"]
+    for period, group in primary.groupby("period"):
+        filename = f"sens_block_bootstrap_{period.removeprefix('test')}.csv"
+        save_csv(group.drop(columns=["period", "block_len_mode"]), VALIDATION_DIR / filename)
+    save_csv(run_weekday_only_robustness(), VALIDATION_DIR / "sens_weekday_only.csv")
+    save_csv(calendar_quote_days_audit(clean_df), VALIDATION_DIR / "calendar_quote_days_audit.csv")
     save_csv(run_ecb_shift_stability(), VALIDATION_DIR / "sens_ecb_shift_stability.csv")
 
-    print("[Step07] All 7 sensitivity & block-bootstrap robustness tables saved to outputs/validation/!")
+    print("[Step07] All 10 sensitivity and audit tables saved to outputs/validation/!")
 
 
 if __name__ == "__main__":

@@ -12,12 +12,13 @@ from sklearn.preprocessing import StandardScaler
 from statsmodels.stats.multitest import multipletests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "02_代码"))
-from common.config import F1_COLS, F3_MACRO_COLS, PROCESSED_DIR, TABLES_DIR, VALIDATION_DIR
-from common.io_utils import load_csv
+from common.config import CURRENCY_SCENARIOS, F1_COLS, F3_MACRO_COLS, PROCESSED_DIR, TABLES_DIR, VALIDATION_DIR
+from common.io_utils import compute_cvar_upper, load_csv
 from step04_regime_clustering import fit_gmm_soft_features
 from common.calibration import prior_calibration
 from step05_risk_classification import build_fold_matrices, compute_calibration_diagnostics, fit_platt, make_purged_split
-from step06_purchase_optimization import evaluate_rolling_windows, simulate_single_window
+from step06_purchase_optimization import evaluate_erm_policy_selection, evaluate_rolling_windows, simulate_single_window
+from step07_sensitivity_and_robustness import weekday_signals
 
 
 def test_gmm_train_only():
@@ -167,3 +168,77 @@ def test_val_window_no_2026_crossing():
     subset, _ = evaluate_rolling_windows(usd, "USD", 60, 40000, 2900, max_deadline_date="2025-12-31")
     assert subset.deadline_date.max() == usd.next_day_date[usd.next_day_date.dt.year == 2025].max()
     assert subset.start_date.nunique() == (usd.next_day_date.dt.year == 2025).sum() - 59
+
+
+@pytest.mark.parametrize("period", ["val2023_2025", "test2026"])
+def test_window_matched_bootstrap_and_sensitivity(period):
+    main = load_csv(VALIDATION_DIR / f"sens_block_bootstrap_{period.removeprefix('test')}.csv")
+    grid = load_csv(VALIDATION_DIR / "sens_block_length_L.csv")
+    grid = grid[grid.period == period]
+    assert set(main.currency) == set(CURRENCY_SCENARIOS)
+    for code, meta in CURRENCY_SCENARIOS.items():
+        assert set(main.loc[main.currency == code, "block_len"]) == {meta["window_days"]}
+    matched = grid[grid.block_len_mode == "match_T"]
+    pd.testing.assert_frame_equal(main, matched[main.columns].reset_index(drop=True))
+    fixed = grid[grid.block_len_mode == "fixed"]
+    assert set(fixed.block_len) == {10, 30}
+    for _, group in fixed.groupby(["currency", "block_len"]):
+        assert len(group) == 8
+        for metric in ("mean", "cvar95"):
+            np.testing.assert_allclose(group[metric + "_p_holm"], multipletests(group[metric + "_p"], method="holm")[1])
+
+
+def test_erm_validation_selection_and_frozen_rank():
+    scores = load_csv(TABLES_DIR / "strategy_erm_j_lambda.csv")
+    val = load_csv(TABLES_DIR / "strategy_val2023_2025_summary.csv")
+    test = load_csv(TABLES_DIR / "strategy_test2026_summary.csv")
+    assert set(scores.currency) == set(CURRENCY_SCENARIOS)
+    assert len(scores) == len(CURRENCY_SCENARIOS) * 4 * 6
+    for code, by_code in scores.groupby("currency"):
+        assert set(by_code["lambda"]) == {0., 0.5, 1., 2.}
+        for risk, group in by_code.groupby("lambda"):
+            assert set(group.strategy.str.split("_").str[0]) == {"B1", "B2", "B3", "M1", "M2", "M3"}
+            for period, summary in (("val", val), ("test", test)):
+                source = summary[summary.currency == code].set_index("strategy").loc[group.strategy]
+                expected = source.mean_cost_cny + risk * source.cvar95_cost_cny
+                np.testing.assert_allclose(group[period + "_j_lambda"], expected, rtol=0, atol=1e-8)
+            winner = group[group.is_val_optimal].squeeze(axis=0)
+            assert winner.val_j_lambda == group.val_j_lambda.min()
+            assert winner.test_rank == 1 + (group.test_j_lambda < winner.test_j_lambda).sum()
+            for baseline in ("b1", "b2"):
+                ref = group.loc[group.strategy.str.startswith(baseline.upper()), "test_j_lambda"].item()
+                assert winner[f"test_j_save_vs_{baseline}_cny"] == pytest.approx(ref - winner.test_j_lambda)
+
+    # Even an artificial 2026 advantage cannot break a validation tie.
+    val[["mean_cost_cny", "cvar95_cost_cny"]] = 1.
+    test.loc[test.strategy == "B2_EqualDCA", ["mean_cost_cny", "cvar95_cost_cny"]] = 0.
+    tied = evaluate_erm_policy_selection(val, test)
+    assert set(tied.loc[tied.is_val_optimal, "strategy"]) == {"B1_LumpSum"}
+
+
+@pytest.mark.parametrize("period", ["val2023_2025", "test2026"])
+def test_weekday_only_signals_execution_and_summary(period):
+    raw = load_csv(TABLES_DIR / f"{period}_daily_signals.csv", parse_dates=["date", "next_day_date"])
+    daily = weekday_signals(raw)
+    assert daily.date.dt.day_of_week.lt(5).all() and daily.next_day_date.dt.day_of_week.lt(5).all()
+    table = load_csv(VALIDATION_DIR / "sens_weekday_only.csv")
+    rows = table[table.period == period]
+    assert len(rows) == 4 * len(CURRENCY_SCENARIOS)
+    for code, meta in CURRENCY_SCENARIOS.items():
+        data = daily[daily.currency == code]
+        quotes = raw[(raw.currency == code) & (raw.date.dt.day_of_week < 5)].sort_values("date")
+        np.testing.assert_array_equal(data.date, quotes.date)
+        np.testing.assert_array_equal(data.next_day_date.iloc[:-1], quotes.date.iloc[1:])
+        np.testing.assert_array_equal(data.next_day_sell_rate.iloc[:-1], quotes.sell_rate.iloc[1:])
+        rates = quotes.sell_rate.to_numpy()[1:]
+        if period == "test2026":
+            rates = np.append(rates, quotes.next_day_sell_rate.iloc[-1])
+        horizon = meta["window_days"]
+        windows = np.lib.stride_tricks.sliding_window_view(rates, horizon)
+        group = rows[rows.currency == code].set_index("strategy")
+        assert set(group.index) == {"B1_LumpSum", "B2_EqualDCA", "M1_LogRegF3_Alert", "M3_DynamicRiskBudget"}
+        assert group.n_windows.eq(len(windows)).all() and group.notna().all().all()
+        for strategy, prices in (("B1_LumpSum", windows[:, -1]), ("B2_EqualDCA", windows.mean(axis=1))):
+            costs = prices * meta["amount_fx"]
+            assert group.at[strategy, "mean_cost_cny"] == round(float(costs.mean()), 2)
+            assert group.at[strategy, "cvar95_cost_cny"] == round(compute_cvar_upper(costs), 2)
