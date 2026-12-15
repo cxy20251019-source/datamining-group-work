@@ -1,27 +1,37 @@
-# 运行说明
+# 02_代码 运行与架构说明
 
-在仓库的 `02_代码` 目录打开终端。用 Python 3.13 和独立虚拟环境安装依赖，版本见 requirements.txt。随机种子为 42。
+本目录融合《数据挖掘与分析》任务书表 6 规范与数学建模工程化标准，按“公共工具 + 8 步顺序流水线 + 单元测试”组织，全相对路径，固定随机种子 `RANDOM_SEED = 42`，支持从头到尾一键复现或跳过网络采集的离线复跑。
 
-```powershell
-python -m pip install -r requirements.txt
-python test_offline.py
+## 运行环境
+
+- Python 3.11+（本项目实测环境：Python 3.13，Windows）
+- 安装依赖：
+  ```bash
+  pip install -r 02_代码/requirements.txt
+  ```
+
+## 执行顺序（从仓库根目录运行）
+
+| 步骤 | 脚本文件 | 核心职责 | 主要输出 |
+|---|---|---|---|
+| 01 | `02_代码/step01_collect_data.py` | 免登录采集三源真实数据并写入 SHA-256 来源台账 | `01_数据/raw/*.csv`, `01_数据/sources_registry.csv` |
+| 02 | `02_代码/step02_clean_and_features.py` | 单位统一、严格 `t-1` 时区滞后对齐、质检审计与 F1/F3 特征构造 | `01_数据/interim/*.csv`, `01_数据/processed/fx_features_clean.csv` |
+| 03 | `02_代码/step03_eda_and_evidence.py` | 描述统计、三源交叉校验、银行零售加点与利率平价相关性 | `outputs/tables/eda_*.csv` |
+| 04 | `02_代码/step04_regime_clustering.py` | 仅用训练集拟合 K-means 市场状态聚类、肘部/轮廓/ARI 稳定性检验 | `outputs/tables/regime_cluster_profiles.csv`, `outputs/validation/clustering_k_stability.csv` |
+| 05 | `02_代码/step05_risk_classification.py` | 2022–2025 扩窗滚动 CV（5 日 purge gap）+ F1/F2/F3 消融 + 2026 独立测试 | `outputs/tables/classification_*.csv`, `outputs/tables/test2026_daily_signals.csv` |
+| 06 | `02_代码/step06_purchase_optimization.py` | 四大出境情景约束分批购汇仿真（对比一次性、等额、均线与模型策略） | `outputs/tables/strategy_*.csv` |
+| 07 | `02_代码/step07_sensitivity_and_robustness.py` | 窗口 $T$、阈值 $\tau$、标签 $(h,q)$、滚动起点 Bootstrap、ECB 时移检验 | `outputs/validation/sens_*.csv` |
+| 08 | `02_代码/step08_visualization.py` | 生成 7 张 300 DPI 中文学术规范图表 | `outputs/figures/fig01..fig07.png` |
+
+## 一键运行与自动化测试
+
+```bash
+# 完整执行（含在线采集三源公开数据）
+python 02_代码/run_all.py
+
+# 使用已保存的 01_数据/raw/ 离线全流程复现
+python 02_代码/run_all.py --skip-collect
+
+# 运行防泄漏、数据完整性与策略数学不变量单元测试
+pytest
 ```
-
-自检只在临时目录构造测试输入并模拟下载，不访问网络，不生成可用于报告的结果。
-
-## 获教师确认后
-
-```powershell
-python 01_collect.py --teacher-approved
-python 02_prepare.py
-python 03_eda.py
-python 04_model.py
-```
-
-1. 采集仅运行一次。核对 `../01_数据/raw/source.json` 中的时间、记录数、列名及 SHA-256。已附原始数据和来源记录时从第二步复跑。若版本或样本量不符，先核查。
-2. 清洗结果在 `../01_数据/processed/`。quality.csv 区分空值与未知类别，audit.json 给出行数、重复、负余额和历史记录矛盾数。意外空值、整行重复等会触发停止。根据来源核实后修订规则并记录影响。train.csv 和 test.csv 合起来是清洗数据，按标签分层 8∶2 划分。
-3. `../03_报告/results/` 中的 summary、correlations、prior_outcomes 三张表分别给出训练集描述统计、Spearman 相关和分组认购情况。核查 exploration.png 的极值和各组样本数，逐图补充发现。
-4. 默认只读训练集。五折内拟合预处理，比较 C 取 0.1、1、10 及类别权重默认或 balanced 的六种组合。按平均 AP 选参，查看 cv.csv 中的均值与波动。
-5. 锁定变量、参数范围和名额后，执行 `python 04_model.py --final`。同一流程重训后读取测试集。metrics.csv 中 tn、fp、fn、tp 以认购为正类。ranking.csv 列出各策略人数、命中数、认购率、随机期望与提升倍数，ranking.png 展示比较。禁止按测试结果反复挑参数。
-
-每次修改清洗或模型方案，请另存当次结果，记录日期、原因、改动、影响及对应提交号。

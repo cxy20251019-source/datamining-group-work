@@ -1,0 +1,11 @@
+﻿source,stage,rows_before,rows_after,flagged_count,note
+BOND_ZH_US,deduplicate,1387,1387,0,按 ['source_date'] 去重，保留非空列最多且最新记录
+ECB_FX,deduplicate,7157,7157,0,按 ['ecb_date'] 去重，保留非空列最多且最新记录
+BOC_USD,deduplicate,1469,1469,0,"按 ['date', 'currency'] 去重，保留非空列最多且最新记录"
+BOC_USD,price_quality_check,1469,1469,0,卖价<买价或非正数置NA(0条)；保留真实极端波动供风控建模(5*IQR极值标记10条，不误删真实央行干预行情)
+BOC_JPY,deduplicate,1470,1470,0,"按 ['date', 'currency'] 去重，保留非空列最多且最新记录"
+BOC_JPY,price_quality_check,1470,1470,0,卖价<买价或非正数置NA(0条)；保留真实极端波动供风控建模(5*IQR极值标记9条，不误删真实央行干预行情)
+BOC_EUR,deduplicate,1470,1470,0,"按 ['date', 'currency'] 去重，保留非空列最多且最新记录"
+BOC_EUR,price_quality_check,1470,1470,0,卖价<买价或非正数置NA(0条)；保留真实极端波动供风控建模(5*IQR极值标记1条，不误删真实央行干预行情)
+BOC_GBP,deduplicate,1470,1470,0,"按 ['date', 'currency'] 去重，保留非空列最多且最新记录"
+BOC_GBP,price_quality_check,1470,1470,0,卖价<买价或非正数置NA(0条)；保留真实极端波动供风控建模(5*IQR极值标记1条，不误删真实央行干预行情)
