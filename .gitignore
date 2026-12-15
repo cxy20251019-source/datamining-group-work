@@ -6,3 +6,5 @@ __pycache__/
 ~$*.docx
 .DS_Store
 Thumbs.db
+03_报告/_tmp_*
+03_报告/项目研究报告_v[234].pdf
