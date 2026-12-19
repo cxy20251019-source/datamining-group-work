@@ -84,7 +84,7 @@ section.paper .scrub .ctl:hover{background:rgba(0,108,100,.08)}
 .on .e1{animation:rise .42s 0s cubic-bezier(.19,1,.22,1) both}
 .on .e2{animation:rise .46s .06s cubic-bezier(.19,1,.22,1) both}
 .on .e3{animation:rise .50s .12s cubic-bezier(.19,1,.22,1) both}
-body.settled section.on,body.settled .e1,body.settled .e2,body.settled .e3{animation:none!important;opacity:1!important;transform:none!important}
+body.settled section.on,body.settled .e1,body.settled .e2,body.settled .e3,body.settled #lab{animation:none!important;opacity:1!important;transform:none!important}
 @keyframes slideIn{from{opacity:0;transform:scale(1.008)}to{opacity:1;transform:none}}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 
@@ -142,13 +142,16 @@ nav .arr{font-size:26px;line-height:1}
 #s13 .node:hover h3{color:var(--mint)}
 
 /* Lab Dialog Overlay */
+[hidden]{display:none!important}
 #lab{position:absolute;inset:0;z-index:30;background:radial-gradient(ellipse 85% 75% at 80% 10%,#132d4c 0%,#06101e 65%,#030913 100%);color:#eef5fc;animation:slideIn .38s both}
-#lab[hidden],#menu[hidden]{display:none}
+#lab footer{bottom:26px}
+#labOrder{left:56px;right:56px;top:526px;display:flex;align-items:center;gap:28px;z-index:6}
+#labResult{left:56px;right:56px;top:518px;display:flex;align-items:center;justify-content:space-between;gap:36px;z-index:6}
 #lab .trade-act{display:inline-flex;gap:12px;align-items:center}
 #lab .trade-act button{padding:9px 18px;border:1px solid rgba(255,255,255,.26);border-radius:999px;font-size:15px;min-height:42px}
 #lab .trade-act button:hover{border-color:var(--mint);color:var(--mint)}
-#lab .trade-act #trade{background:var(--mint);color:#04111d;border-color:var(--mint);font-weight:700}
-#lab .trade-act #trade:hover{background:#97f8e4;color:#04111d}
+#lab .trade-act #labTrade{background:var(--mint);color:#04111d;border-color:var(--mint);font-weight:700}
+#lab .trade-act #labTrade:hover{background:#97f8e4;color:#04111d}
 
 /* Accessibility & Print */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -488,7 +491,7 @@ nav .arr{font-size:26px;line-height:1}
     </div>
   </div>
   <!-- Bottom floating trading bar (open, non-boxed) -->
-  <div id="labOrder" class="abs" style="left:56px;right:56px;top:528px;display:flex;align-items:center;gap:28px;z-index:6">
+  <div id="labOrder" class="abs">
     <div style="min-width:210px">
       <div id="labRound" style="font:600 13px/1 var(--mono);color:var(--dim)"></div>
       <div id="labSpot" class="num mint" style="font-size:34px;font-weight:700;margin-top:4px"></div>
@@ -508,7 +511,7 @@ nav .arr{font-size:26px;line-height:1}
     </div>
   </div>
   <!-- Completion comparison strip -->
-  <div id="labResult" hidden class="abs" style="left:56px;right:56px;top:524px;display:flex;align-items:center;justify-content:space-between;gap:36px;z-index:6">
+  <div id="labResult" hidden class="abs">
     <div>
       <div style="font-size:14px;color:var(--dim)">购齐 40,000 美元合计支出</div>
       <div id="labTotal" class="hero mint" style="font-size:56px;margin-top:4px"></div>
@@ -2033,6 +2036,9 @@ function renderLab() {
   $('labTitle').textContent = labDone
     ? (labMarket ? '2026 年人民币升值窗 · 购汇完成' : '2023 年美元急涨窗 · 购汇完成')
     : '4 万美元学费，你会哪天买？';
+  $('labSub').textContent = labDone
+    ? '已完整揭晓本段 60 日行情，右下为你的实际支出与四类策略的逐项差额对照。'
+    : '从两个历史极端窗中随机抽取一段。每 10 个报价日决策一次，按下一报价日现汇卖出价成交，到期自动补齐。';
   $('labRound').textContent = `ROUND ${Math.floor(labPos / 10) + 1} / 6  ·  第 ${labPos + 1} 报价日`;
   $('labSpot').textContent = '¥' + labRates[labPos].toFixed(4);
   $('labAmount').max = 40000 - labUsd;
@@ -2287,12 +2293,15 @@ window.addEventListener('afterprint', () => {
   drawActive(0.016);
 });
 
-// Boot! (Optional ?settled=1 query lets verification/screenshot tools capture settled end-states cleanly)
-const isSettled = new URLSearchParams(location.search).get('settled') === '1';
+// Boot! (Optional ?settled=1 or ?lab=open / ?lab=done for verification screenshots)
+const qs = new URLSearchParams(location.search);
+const isSettled = qs.get('settled') === '1';
 if (isSettled) { document.body.classList.add('settled'); paused = true; }
 const initHash = parseInt(location.hash.slice(1), 10);
 show(Number.isInteger(initHash) && initHash >= 1 && initHash <= S.length ? initHash - 1 : 0);
 if (isSettled) { t = 8; localT = 0; fxPos = 1; s11Day = 59; drawActive(0.016); }
+if (qs.get('lab') === 'open') { openLab(0); }
+else if (qs.get('lab') === 'done') { openLab(0); labTradeExec(40000); }
 requestAnimationFrame(frame);
 </script>
 </body>
