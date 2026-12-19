@@ -1,0 +1,2299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大学生出境购汇成本优化研究</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg-dark:#050c18;
+  --bg-paper:#f3f1ea;
+  --mint:#6ef0d6;
+  --ice:#7eb8ff;
+  --gold:#ffbe73;
+  --violet:#c8a8ff;
+  --ink:#edf4fb;
+  --dim:#92a8bf;
+  --hair:rgba(255,255,255,.16);
+  --serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",Georgia,serif;
+  --sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  --mono:"SF Mono","Cascadia Code","Consolas","PingFang SC",monospace;
+}
+html,body{margin:0;padding:0;width:100%;height:100%;background:#02060c;color:var(--ink);font:19px/1.5 var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+main{position:fixed;inset:0;display:grid;place-items:center}
+#deck{position:relative;width:1280px;height:720px;overflow:hidden;background:var(--bg-dark);box-shadow:0 30px 90px rgba(0,0,0,.72)}
+
+/* Slides base */
+section{position:absolute;inset:0;display:none;overflow:hidden;background:radial-gradient(ellipse 90% 80% at 88% 8%,#0f2540 0%,#060f1d 55%,#040913 100%);color:var(--ink)}
+section.on{display:block;animation:slideIn .58s cubic-bezier(.19,1,.22,1) both}
+section.paper{background:radial-gradient(ellipse 85% 75% at 10% 0%,#fbfaf5 0%,#f3f1ea 55%,#eae6db 100%);color:#101d2e;--mint:#006c64;--ice:#1d4ed8;--gold:#b4491c;--violet:#6b3db2;--ink:#101d2e;--dim:#536477;--hair:rgba(16,29,46,.16)}
+section.sapphire{background:radial-gradient(ellipse 95% 85% at 78% 18%,#163b6b 0%,#0b2142 54%,#06142a 100%)}
+
+/* Typography */
+h1,h2,h3,p{margin:0}
+h1,h2{font-family:var(--serif);font-weight:700;letter-spacing:-.025em}
+h2{font-size:40px;line-height:1.18}
+h3{font-size:21px;font-weight:650;letter-spacing:-.015em}
+.sub{font-size:17px;color:var(--dim);margin-top:8px;line-height:1.5}
+.kicker{font:600 13px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mint);margin-bottom:8px;display:inline-flex;align-items:center;gap:10px}
+.kicker::before{content:"";width:22px;height:1px;background:currentColor;opacity:.75}
+.num{font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.hero{font-family:var(--sans);font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:-.045em;line-height:1}
+.mint{color:var(--mint)}.ice{color:var(--ice)}.gold{color:var(--gold)}.violet{color:var(--violet)}.dim{color:var(--dim)}
+
+/* Positioning & Canvas */
+.abs{position:absolute}
+canvas.stage{position:absolute;inset:0;width:1280px;height:720px;display:block;touch-action:none}
+canvas.layer{position:absolute;display:block;touch-action:none}
+.pe-none{pointer-events:none}
+.pe-auto{pointer-events:auto}
+
+/* Footer */
+footer{position:absolute;left:56px;right:56px;bottom:64px;font-size:13px;line-height:1.45;color:var(--dim);z-index:4;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+footer span:last-child{opacity:.78;white-space:nowrap}
+
+/* Controls — frameless editorial hairlines, ZERO chunky rectangular boxes */
+button,input{font:inherit}
+button{border:0;background:none;color:inherit;padding:0;cursor:pointer;transition:color .22s,opacity .22s,transform .22s}
+button:focus-visible,input:focus-visible,[role="button"]:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:2px}
+button:disabled{opacity:.25;cursor:default}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:28px;cursor:ew-resize;margin:0;flex:1;min-width:0;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--hair)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--mint);margin-top:-6px;box-shadow:0 0 0 4px rgba(110,240,214,.18);transition:transform .18s}
+section.paper input[type=range]::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(0,108,100,.14)}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.22)}
+input[type=range]::-moz-range-track{height:2px;background:var(--hair)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--mint)}
+
+/* Inline editorial pills / hairline tabs */
+.tabs{display:inline-flex;align-items:center;gap:24px;flex-wrap:wrap}
+.tabs button{position:relative;color:var(--dim);font-size:16px;font-weight:500;padding:8px 0;min-height:40px;display:inline-flex;align-items:center;gap:6px}
+.tabs button::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:2px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .28s cubic-bezier(.22,1,.36,1)}
+.tabs button.sel,.tabs button:hover{color:var(--mint)}
+.tabs button.sel::after{transform:scaleX(1)}
+.pill-link{display:inline-flex;align-items:center;gap:10px;font-size:17px;font-weight:600;color:var(--mint);padding:10px 0;border-bottom:1.5px solid currentColor;min-height:44px}
+.pill-link:hover{transform:translateX(3px)}
+.scrub{display:flex;align-items:center;gap:16px}
+.scrub .ctl{color:var(--mint);font-size:15px;font-weight:600;padding:6px 14px;border:1px solid currentColor;border-radius:999px;min-height:36px;min-width:74px;display:inline-flex;align-items:center;justify-content:center}
+.scrub .ctl:hover{background:rgba(110,240,214,.12)}
+section.paper .scrub .ctl:hover{background:rgba(0,108,100,.08)}
+.scrub output{font:600 16px/1 var(--mono);font-variant-numeric:tabular-nums;min-width:86px;text-align:right}
+
+/* Entrance choreography — crisp & snappy */
+.on .e1{animation:rise .42s 0s cubic-bezier(.19,1,.22,1) both}
+.on .e2{animation:rise .46s .06s cubic-bezier(.19,1,.22,1) both}
+.on .e3{animation:rise .50s .12s cubic-bezier(.19,1,.22,1) both}
+body.settled section.on,body.settled .e1,body.settled .e2,body.settled .e3{animation:none!important;opacity:1!important;transform:none!important}
+@keyframes slideIn{from{opacity:0;transform:scale(1.008)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+/* Navigation bar */
+nav{position:absolute;left:0;right:0;bottom:0;height:54px;z-index:20;display:flex;align-items:center;gap:18px;padding:0 44px;background:rgba(4,10,20,.92);backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,.11);color:#c3d2e2;font-size:14px}
+nav button{min-height:38px;min-width:28px;white-space:nowrap;padding:0 4px}
+nav button:hover{color:var(--mint)}
+nav .arr{font-size:26px;line-height:1}
+#pg{font:600 14px/1 var(--mono);min-width:58px;color:#e8f2fc;letter-spacing:.04em}
+#prog{display:flex;gap:5px;flex:1;align-items:center}
+#prog button{flex:1;min-width:0;height:32px;display:flex;align-items:center}
+#prog button::after{content:"";display:block;width:100%;height:2px;background:rgba(255,255,255,.2);transition:height .25s,background .25s}
+#prog button.past::after{background:rgba(126,184,255,.55)}
+#prog button.sel::after,#prog button:hover::after{height:5px;background:var(--mint)}
+
+/* Directory Drawer */
+#menu{position:absolute;inset:0 0 54px;z-index:25;background:rgba(5,12,24,.97);backdrop-filter:blur(16px);color:#eef4fb;padding:48px 72px;overflow:auto}
+#menu .mhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:28px}
+#menu .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 64px}
+#menu .mgrid button{border-top:1px solid rgba(255,255,255,.15);padding:15px 0;text-align:left;font-size:19px;display:flex;align-items:baseline;gap:18px}
+#menu .mgrid button:hover{color:var(--mint);padding-left:6px}
+#menu .mgrid i{font:600 14px/1 var(--mono);color:var(--mint);min-width:26px}
+
+/* S1 Cover — Pure-code Interactive 3D Financial Globe */
+#s1{background:radial-gradient(ellipse 68% 72% at 68% 43%,#102a46 0%,#061325 46%,#030811 86%)}
+#s1 h1{font-size:70px;line-height:1.12;letter-spacing:-.035em;margin:14px 0 20px;color:#f4f9ff}
+#s1 h1 span{color:var(--mint);font-weight:700}
+#s1 .hub-tabs{display:flex;gap:20px;margin-top:26px}
+#s1 .hub-tabs button{font:600 14px/1 var(--mono);letter-spacing:.08em;color:#8fa8c2;padding:8px 0;border-bottom:1.5px solid transparent;min-height:38px}
+#s1 .hub-tabs button.sel,#s1 .hub-tabs button:hover{color:var(--mint);border-color:var(--mint)}
+#s1 .globe-hint{font:13px/1.4 var(--mono);color:rgba(164,190,214,.68);letter-spacing:.04em}
+#tuitionHit{position:absolute;left:56px;top:518px;width:650px;height:106px;cursor:ew-resize;z-index:6;outline-offset:4px}
+
+/* S2 Radial Open-Arc Gauge */
+#s2 .arc-nav{display:flex;flex-direction:column;gap:4px;margin-top:24px}
+#s2 .arc-nav button{display:flex;align-items:baseline;gap:14px;padding:9px 0;font-size:18px;color:var(--dim);text-align:left;border-left:2px solid transparent;padding-left:14px;min-height:42px}
+#s2 .arc-nav button b{font:700 16px/1 var(--mono);min-width:44px}
+#s2 .arc-nav button em{font:normal 15px/1 var(--mono);margin-left:auto;opacity:.8}
+#s2 .arc-nav button.sel,#s2 .arc-nav button:hover{color:var(--ink);border-left-color:var(--mint);padding-left:18px}
+#s2 .arc-nav button.sel b{color:var(--mint)}
+
+/* S5 Orbital State Buttons */
+#s5 .orb-btn{position:absolute;text-align:left;padding:8px 0 8px 14px;border-left:2px solid var(--hair);min-height:44px;z-index:5}
+#s5 .orb-btn b{display:block;font:700 28px/1.1 var(--sans);font-variant-numeric:tabular-nums;margin:3px 0}
+#s5 .orb-btn small{font-size:13px;color:var(--dim)}
+#s5 .orb-btn.sel,#s5 .orb-btn:hover{border-left-color:var(--mint);color:var(--mint)}
+
+/* S13 Diagonal Constellation Nodes */
+#s13 .node{position:absolute;width:305px;cursor:pointer;z-index:5;transition:transform .24s}
+#s13 .node:hover{transform:translateY(-4px)}
+#s13 .node .idx{font:700 13px/1 var(--mono);letter-spacing:.14em;opacity:.85;margin-bottom:6px;display:block}
+#s13 .node h3{font-family:var(--serif);font-size:24px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+#s13 .node h3::after{content:"↗";font:15px var(--sans);opacity:.65}
+#s13 .node p{font-size:16px;color:var(--dim);line-height:1.58}
+#s13 .node:hover h3{color:var(--mint)}
+
+/* Lab Dialog Overlay */
+#lab{position:absolute;inset:0;z-index:30;background:radial-gradient(ellipse 85% 75% at 80% 10%,#132d4c 0%,#06101e 65%,#030913 100%);color:#eef5fc;animation:slideIn .38s both}
+#lab[hidden],#menu[hidden]{display:none}
+#lab .trade-act{display:inline-flex;gap:12px;align-items:center}
+#lab .trade-act button{padding:9px 18px;border:1px solid rgba(255,255,255,.26);border-radius:999px;font-size:15px;min-height:42px}
+#lab .trade-act button:hover{border-color:var(--mint);color:var(--mint)}
+#lab .trade-act #trade{background:var(--mint);color:#04111d;border-color:var(--mint);font-weight:700}
+#lab .trade-act #trade:hover{background:#97f8e4;color:#04111d}
+
+/* Accessibility & Print */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{
+  @page{size:1280px 720px;margin:0}
+  html,body{overflow:visible;height:auto;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  main,#deck{display:block;position:static;transform:none!important;width:1280px;height:auto;overflow:visible;box-shadow:none}
+  section,section.on{display:block!important;position:relative;width:1280px;height:720px;break-after:page;page-break-after:always;animation:none!important}
+  #s14{break-after:auto!important;page-break-after:auto!important}
+  nav,#menu,#lab,#start,#try,#challenge,.globe-hint{display:none!important}
+}
+</style>
+</head>
+<body>
+<main>
+<div id="deck">
+
+<!-- ======================== S1: 出血3D金融地球幕 ======================== -->
+<section id="s1" data-name="大学生出境购汇成本优化研究">
+  <canvas id="globeStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs pe-none e1" style="left:56px;top:54px;width:540px;z-index:5">
+    <div class="kicker">FX TIMING &amp; TAIL-RISK OPTIMIZATION</div>
+    <p style="font-size:19px;color:#b2c8dd;letter-spacing:.04em">基于市场状态识别与风险预警的</p>
+    <h1>大学生出境购汇<br><span>成本优化研究</span></h1>
+    <p style="font-size:15px;color:var(--dim);margin-top:6px">《数据挖掘与分析》课程汇报　·　2022–2026 真实三源公开数据</p>
+  </div>
+  <div class="abs e2" style="left:56px;top:338px;z-index:6">
+    <button id="start" class="pill-link">开始演示　↗</button>
+    <div id="coverHubs" class="hub-tabs" aria-label="切换关注金融中心"></div>
+    <p id="coverHubNote" class="globe-hint" style="margin-top:10px">拖动或移动鼠标旋转金融地球 · 悬停下方光弧查 60 日学费波动</p>
+  </div>
+  <!-- Frameless interactive tuition horizon hit zone (no rectangular bar!) -->
+  <div id="tuitionHit" tabindex="0" role="slider" aria-label="2023年4至6月60个报价日学费走势，左右键切换" aria-valuemin="1" aria-valuemax="60" aria-valuenow="1"></div>
+  <footer>
+    <span>左下方光弧为 2023 年 4 月 10 日至 6 月 30 日 4 万美元学费逐日折算轨迹（中行现汇卖出价）</span>
+    <span class="globe-hint">DRAG GLOBE · HOVER HUBS</span>
+  </footer>
+</section>
+
+<!-- ======================== S2: 同心极差刻度环 ======================== -->
+<section id="s2" class="paper" data-name="购汇的时间成本">
+  <canvas id="dialStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:56px;top:52px;width:455px;z-index:5">
+    <div class="kicker">01 · TIMING EXPOSURE</div>
+    <h2>同一笔出境费用，<br>换一天买差多少？</h2>
+    <p class="sub">以中行现汇卖出价衡量五年极差，四币种共尺投影至右侧同心刻度环。</p>
+    <div id="currList" class="arc-nav" role="tablist" aria-label="选择出境购汇情景"></div>
+    <div style="margin-top:26px">
+      <button id="try" class="pill-link">现场挑战：你会怎样分批买齐 4 万美元？ ↗</button>
+    </div>
+  </div>
+  <footer>
+    <span>研究报告表 1（2022-01 至 2026-12-14）。五年极差用于刻画汇率弹性，不代表单个筹备期可必然节省的金额。</span>
+    <span>欧元原始相对幅度 21.85%</span>
+  </footer>
+</section>
+
+<!-- ======================== S3: 对角汇流瀑布 ======================== -->
+<section id="s3" data-name="决策时点与数据来源">
+  <canvas id="flowStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1 pe-none" style="left:56px;top:48px;width:640px;z-index:5">
+    <div class="kicker">02 · ZERO-LEAKAGE PIPELINE</div>
+    <h2>决策日之前的数据，才计入模型</h2>
+    <p class="sub">中行报价锁定真实成交成本；境外利差与欧洲央行参考价严格滞后至 <span class="num">t − 1</span> 日之前。</p>
+  </div>
+  <div class="abs e2" style="left:56px;top:532px;width:1168px;display:flex;align-items:center;justify-content:space-between;z-index:6">
+    <div id="fold" class="tabs" aria-label="切换扩展窗验证折次"></div>
+    <p id="trainInfo" style="font-size:16px;color:var(--mint)" class="num"></p>
+  </div>
+  <footer>
+    <span>研究报告第 2、4 节。扩展窗每折剔除训练集末尾 5 个报价日，阻断未来 5 日标签跨越验证边界。</span>
+    <span>三源共 14,155 条原始观测</span>
+  </footer>
+</section>
+
+<!-- ======================== S4: 通幅行情长河 ======================== -->
+<section id="s4" data-name="四币种历史行情">
+  <canvas id="fxStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:56px;top:44px;width:620px;z-index:5">
+    <div class="kicker">03 · FIVE-YEAR DIVERGENCE</div>
+    <h2>五年，四条截然不同的曲线</h2>
+    <p class="sub">现汇卖出价指数（2022 首日 = 100），点选右上方币种可隔离曲线，拖动图面细查时点。</p>
+  </div>
+  <div id="fxPills" class="abs e2" style="right:56px;top:48px;display:flex;gap:18px;z-index:6" aria-label="切换显示币种"></div>
+  <div class="abs scrub e2" style="left:56px;top:548px;width:1168px;z-index:6">
+    <button id="fxPlay" class="ctl"></button>
+    <input id="fxRange" type="range" min="0" max="351" aria-label="行情时间滑块">
+    <output id="fxDate"></output>
+  </div>
+  <footer>
+    <span>四币种中行牌价所列央行中间价与 ECB 交叉参考价相对偏差中位数均 &lt; 0.5%；括号外 bp 为对 ECB 零售加点中位数（研究报告表 2）。</span>
+    <span>每 4 报价日采样 · 末日另计</span>
+  </footer>
+</section>
+
+<!-- ======================== S5: 有机粒子星云 ======================== -->
+<section id="s5" class="paper" data-name="市场状态与急涨概率">
+  <canvas id="nebulaStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1 pe-none" style="left:56px;top:48px;width:540px;z-index:5">
+    <div class="kicker">04 · REGIME STRATIFICATION</div>
+    <h2>美元温和波动期，<br>条件急涨率最高</h2>
+    <p class="sub">K-means 仅凭 7 项当日汇率特征划出三类状态，不接触未来标签。</p>
+  </div>
+  <div class="abs e2 pe-none" style="left:56px;top:248px;width:390px;z-index:5">
+    <p style="font-size:14px;color:var(--dim);letter-spacing:.08em">相对低波平稳期急涨倍率</p>
+    <div id="s5Ratio" class="hero mint" style="font-size:108px;margin:6px 0 14px">3.60×</div>
+    <p id="s5Desc" style="font-size:18px;line-height:1.58"></p>
+    <p style="font-size:14px;color:var(--dim);margin-top:16px;padding-top:14px;border-top:1px solid var(--hair)">
+      美元训练期 1,099 日 · 轮廓系数 0.361 · Boot-ARI 0.970<br>
+      实际急涨次数：低波 97 次 · 温和 87 次 · 高波 36 次
+    </p>
+  </div>
+  <!-- Orbital state switcher anchored organically around the right nebula arc -->
+  <div id="stateOrbs" class="abs" style="inset:0;pointer-events:none;z-index:6"></div>
+  <footer>
+    <span>研究报告表 4 与图 3。星云按当前状态急涨率折算为 1,000 粒有机点着色（四舍五入），区分条件急涨率与绝对发生次数。</span>
+    <span>K = 3 · 仅训练集拟合</span>
+  </footer>
+</section>
+
+<!-- ======================== S6: 全幅消融阶梯光谱 ======================== -->
+<section id="s6" class="paper" data-name="特征消融与币种差异">
+  <canvas id="ablationStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:56px;top:46px;width:780px;z-index:5">
+    <div class="kicker">05 · OUT-OF-SAMPLE ABLATION</div>
+    <h2>状态与宏观信息，改善了美元与欧元排序</h2>
+    <p class="sub">2026 年留出测试集（各 294 有效样本）逻辑回归 PR-AUC 阶梯消融；日元仍低于先验基线。</p>
+  </div>
+  <div id="ablTabs" class="abs tabs e2" style="left:56px;top:168px;z-index:6" aria-label="切换消融币种"></div>
+  <div class="abs e2 pe-none" style="right:56px;top:42px;text-align:right;z-index:5">
+    <div id="s6Lift" class="hero ice" style="font-size:80px">3.17×</div>
+    <p id="s6Sub" style="font-size:15px;font-weight:650;margin-top:6px"></p>
+    <p id="s6Events" style="font-size:13px;color:var(--dim);margin-top:4px;max-width:340px;margin-left:auto"></p>
+  </div>
+  <footer>
+    <span>研究报告表 5。F1：7 项汇率特征；F2：+ 3 项聚类距离；F3：+ 4 项滞后宏观特征。急涨定义为未来 5 日涨幅超训练期 P80。</span>
+    <span>2026 留出测试集</span>
+  </footer>
+</section>
+
+<!-- ======================== S7: 概率映射桥 ======================== -->
+<section id="s7" data-name="先验还原与概率校准">
+  <canvas id="calStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1 pe-none" style="left:56px;top:46px;width:760px;z-index:5">
+    <div class="kicker">06 · BAYESIAN PRIOR RECALIBRATION</div>
+    <h2>模型输出 50%，真实风险是多少？</h2>
+    <p class="sub">类别平衡训练将正例先验人为抬升至 50%；按训练先验解析还原后，严格保序且概率可读。</p>
+  </div>
+  <div class="abs scrub e2" style="left:82px;top:548px;width:620px;z-index:6">
+    <span style="font-size:15px;color:var(--dim);white-space:nowrap">平衡模型输出</span>
+    <input type="range" id="raw" min="0" max="100" value="50" aria-label="原始概率">
+    <output id="rawN" class="ice"></output>
+  </div>
+  <footer>
+    <span>研究报告式（5）与表 6。曲线以示例先验 20% 演示映射公式（美元实际训练先验 20.02%）；桥下为 2026 美元实测指标（测试期 BSS 仍为负）。</span>
+    <span>严格保序 · 零额外参数</span>
+  </footer>
+</section>
+
+<!-- ======================== S8: 全幅阈值折跃门 ======================== -->
+<section id="s8" class="paper" data-name="风险概率与首日购汇">
+  <canvas id="gateStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:56px;top:44px;width:820px;z-index:5">
+    <div class="kicker">07 · UNIFIED CONTROL FAMILY</div>
+    <h2>预警触发时，加速锁定还是平滑加仓？</h2>
+    <p class="sub">4 万美元、60 个报价日情景（等额日均 $666.67，示例阈值 20%）。拖动风险概率观察首日购汇响应。</p>
+  </div>
+  <div id="preset" class="abs tabs e2" style="right:56px;top:54px;z-index:6" aria-label="风险情景预设"></div>
+  <div class="abs scrub e2" style="left:82px;top:544px;width:650px;z-index:6">
+    <span style="font-size:15px;color:var(--dim);white-space:nowrap">校准急涨概率</span>
+    <input type="range" id="risk" min="0" max="100" value="20" aria-label="校准急涨概率">
+    <output id="riskN" class="ice"></output>
+  </div>
+  <p id="s8Explain" class="abs e2" style="left:756px;top:542px;right:56px;font-size:15px;color:var(--dim);line-height:1.45;z-index:5"></p>
+  <footer>
+    <span>研究报告式（6）–（8）。M1 原始概率 ≥0.50 等价于还原概率 ≥ 训练先验；M3 响应公式仅展示首日份额，到期均强制买齐剩余额度。</span>
+    <span>对照 B1 / B2 / B3 / M2</span>
+  </footer>
+</section>
+
+<!-- ======================== S9: 超大数字出血锚点 ======================== -->
+<section id="s9" class="sapphire" data-name="验证期尾部成本降幅">
+  <canvas id="tailStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1 pe-none" style="left:56px;top:42px;width:1140px;z-index:5">
+    <div class="kicker">08 · VALIDATION TAIL PROTECTION</div>
+    <h2>2023—2025 年验证期：分批削平最贵 5% 尾部</h2>
+    <p class="sub">4 万美元学费、785 个严隔离滚动窗（其中 393 窗美元上涨），以边界加权 CVaR₉₅ 衡量极端超支。</p>
+  </div>
+  <div class="abs e2" style="right:56px;top:226px;width:405px;text-align:right;z-index:6">
+    <div id="adjust" class="tabs" style="justify-content:flex-end" aria-label="切换显著性检验口径"></div>
+    <p id="s9Sig" class="gold" style="font-size:20px;font-weight:650;margin:12px 0 8px"></p>
+    <p style="font-size:14px;color:var(--dim);line-height:1.55">
+      M3 相对 B1 95% 分块区间：[+418.79, +1,716.28] 元<br>
+      同时检验 8 组配对差异时，须以 Holm 校正为准
+    </p>
+  </div>
+  <footer>
+    <span>研究报告表 7、图 7。采用窗口匹配块长 L = 60 配对分块自助法；标尺正值表示相对到期一次购汇 B1 的尾部节省。</span>
+    <span>785 滚动窗 · 块长 L = T</span>
+  </footer>
+</section>
+
+<!-- ======================== S10: 交错排位轨道 ======================== -->
+<section id="s10" class="paper" data-name="人民币升值期的策略排名">
+  <canvas id="rankStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:56px;top:44px;width:700px;z-index:5">
+    <div class="kicker">09 · 2026 REVERSAL REGIME</div>
+    <h2>人民币升值时，等待更便宜</h2>
+    <p class="sub">2026 年 4 万美元学费留出测试（239 个滚动窗）。切换评价指标，观察策略排位动态换道。</p>
+  </div>
+  <div id="metric" class="abs tabs e2" style="left:56px;top:164px;z-index:6" aria-label="切换成本评价指标"></div>
+  <div class="abs e2 pe-none" style="right:56px;top:48px;text-align:right;z-index:5">
+    <p id="s10Win" style="font-size:15px;font-weight:650;color:var(--dim)"></p>
+    <div id="s10Price" class="hero ice" style="font-size:74px;margin:4px 0"></div>
+    <p id="s10Note" style="font-size:15px;color:var(--mint);max-width:440px;margin-left:auto"></p>
+  </div>
+  <p class="abs e3 pe-none" style="left:56px;top:556px;right:56px;font-size:15px;color:var(--dim);z-index:5">
+    294 个有效标签日中，M1 仅触发 <b style="color:var(--ink)">12 次（4.08%）</b>，较等额 B2 省 <b style="color:var(--mint)">1,010.83 元</b>，相对一次买入 B1 仅多付 <b style="color:var(--ink)">182.25 元</b>（占本金 0.067%）。
+  </p>
+  <footer>
+    <span>研究报告表 7、图 7。相对 B2 经 Holm 校正显著（p = 0.008）的三项为 M1 均值、M3 均值与 M3 尾部；M1 尾部校正 p = 0.084。</span>
+    <span>239 滚动窗 · 块长 L = 60</span>
+  </footer>
+</section>
+
+<!-- ======================== S11: 共享中轴双向镜像流 ======================== -->
+<section id="s11" data-name="两个极端窗口同步回放">
+  <canvas id="mirrorStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:56px;top:40px;width:820px;z-index:5">
+    <div class="kicker">10 · MIRRORED REGIME REPLAY</div>
+    <h2>同一段 60 报价日，两种相反的行情</h2>
+    <p class="sub">共享时间中轴：上方镜像展开 2023 美元急涨窗，下方镜像展开 2026 人民币升值窗。拖动中轴同步对比。</p>
+  </div>
+  <button id="challenge" class="abs pill-link e2" style="right:56px;top:46px;z-index:6">自己试一次 ↗</button>
+  <div class="abs scrub e2" style="left:56px;top:562px;width:1168px;z-index:6">
+    <button id="go" class="ctl"></button>
+    <input type="range" id="day" min="1" max="60" aria-label="同步回放报价日">
+    <output id="days"></output>
+    <button id="end" class="ctl">跳至到期</button>
+  </div>
+  <footer>
+    <span>研究报告表 10、图 6。起日为信号日（首次成交分别在 2023-04-10、2026-03-27）；两窗按极值事后选取，用于拆解机制。</span>
+    <span>上：2023 急涨 · 下：2026 升值</span>
+  </footer>
+</section>
+
+<!-- ======================== S12: 零轴发散脊线 ======================== -->
+<section id="s12" class="paper" data-name="逐年检验与期限敏感性">
+  <canvas id="spineStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:56px;top:44px;width:740px;z-index:5">
+    <div class="kicker">11 · WALK-FORWARD &amp; HORIZON SENSITIVITY</div>
+    <h2>结论的边界：换一年，换一个期限</h2>
+    <p class="sub">以等额分批 B2 为零轴基准——向上拔起表示节省，向下沉降表示多付（4 万美元情景）。</p>
+  </div>
+  <div id="checkMode" class="abs tabs e2" style="left:56px;top:162px;z-index:6" aria-label="切换稳健性维度"></div>
+  <div class="abs e2 pe-none" style="right:56px;top:46px;text-align:right;z-index:5;max-width:420px">
+    <p id="robLabel" style="font-size:14px;color:var(--dim)"></p>
+    <div id="robN" class="hero mint" style="font-size:74px;margin:4px 0"></div>
+    <p id="robDesc" style="font-size:15px;color:var(--ink);line-height:1.5"></p>
+  </div>
+  <footer>
+    <span id="robFoot">研究报告表 9、表 11。逐年检验按窗口起始年份归组并保留跨年成交；滚动窗口重叠，不作为独立显著性检验。</span>
+    <span>基准 = 等额分批 B2</span>
+  </footer>
+</section>
+
+<!-- ======================== S13: 对角星座批注 ======================== -->
+<section id="s13" data-name="研究结论与适用边界">
+  <canvas id="constStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1 pe-none" style="left:56px;top:46px;width:820px;z-index:5">
+    <div class="kicker">12 · FINDINGS &amp; BOUNDARIES</div>
+    <h2>没有处处占优的策略，只有匹配约束的保险</h2>
+    <p class="sub">点击任意结论节点可直达对应实证幕复核证据；下方如实列明方法论与样本边界。</p>
+  </div>
+  <div class="node e2" data-jump="4" tabindex="0" role="button" style="left:72px;top:196px">
+    <span class="idx mint">01 / REGIME</span>
+    <h3>状态识别有效</h3>
+    <p>美元温和波动期的条件急涨率达 45.79%，约为低波平稳期的 3.60 倍，无标签聚类即实现风险分层。</p>
+  </div>
+  <div class="node e2" data-jump="5" tabindex="0" role="button" style="left:476px;top:314px">
+    <span class="idx ice">02 / HETEROGENEITY</span>
+    <h3>预警高度分币种</h3>
+    <p>叠加聚类与宏观特征后，美元与欧元 PR-AUC 分别升至先验 3.17× 与 1.51×；日元线性预警低于基线。</p>
+  </div>
+  <div class="node e2" data-jump="9" tabindex="0" role="button" style="left:892px;top:196px">
+    <span class="idx gold">03 / ASYMMETRY</span>
+    <h3>跨周期非对称保护</h3>
+    <p>2026 年美元学费情景下，一次买入均价最低，M1 自动控触发，M3 较 B2 显著降尾（日元例外）。</p>
+  </div>
+  <div class="abs e3" style="left:56px;right:56px;top:492px;padding-top:16px;border-top:1px solid var(--hair);display:flex;gap:36px;align-items:baseline;z-index:5">
+    <h3 style="font-size:17px;color:var(--mint);white-space:nowrap">探索性边界声明</h3>
+    <p style="font-size:15px;color:var(--dim);line-height:1.58">
+      样本仅覆盖一轮完整周期反转，2026 年美元急涨仅 11 例；<b style="color:var(--ink)">M3 动态预算与 GMM 软状态系团队观察 2026 基线结果后补充的探索性验证</b>，尚待新样本外推检验；分析亦未计入等待期的资金利息与央行突发性政策干预。
+    </p>
+  </div>
+  <footer>
+    <span>研究报告第 6、7 节。替代模型、多块长 L ∈ {10, 30, T} 与纯工作日检验见附录表 A2。</span>
+    <span>点击节点回看实证</span>
+  </footer>
+</section>
+
+<!-- ======================== S14: 极光地平线终幕 ======================== -->
+<section id="s14" data-name="交流与提问">
+  <canvas id="seaStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs e1" style="left:64px;top:148px;z-index:5">
+    <div class="kicker">END OF PRESENTATION</div>
+    <h2 style="font-size:84px;line-height:1.06;margin:10px 0 14px">感谢聆听</h2>
+    <p class="mint num" style="font:600 28px/1 var(--mono);letter-spacing:.18em">Q &amp; A</p>
+    <p style="font-size:18px;color:#bcd0e4;margin-top:26px;max-width:480px;line-height:1.6">
+      把出境购汇从“猜汇率方向”转化为“可预算的尾部风险管理”——最贵 5% 窗口里，验证期 M3 少付 <span class="mint num" style="font-weight:700">¥1,168.06</span>。
+    </p>
+    <div class="tabs e2" style="margin-top:34px">
+      <button onclick="show(0)">回到金融地球 ↗</button>
+      <button onclick="show(7)">策略响应实验 ↗</button>
+      <button onclick="show(10)">双窗镜像复盘 ↗</button>
+      <button id="s14LabBtn">现场购汇挑战 ↗</button>
+    </div>
+  </div>
+  <footer>
+    <span>全部代码、24 项自动化防泄漏测试与 18 页完整论文均基于三源公开数据可离线复现。</span>
+    <span>按 M 打开目录 · F 全屏</span>
+  </footer>
+</section>
+
+<!-- ======================== Lab: 揭晓式交易轨 Overlay ======================== -->
+<aside id="lab" hidden role="dialog" aria-modal="true" aria-labelledby="labTitle">
+  <canvas id="labStage" class="stage" width="1280" height="720"></canvas>
+  <div class="abs" style="left:56px;top:40px;right:56px;display:flex;justify-content:space-between;align-items:flex-start;z-index:6">
+    <div>
+      <div class="kicker">LIVE TRADING SIMULATION</div>
+      <h2 id="labTitle" style="font-size:36px">4 万美元学费，你会哪天买？</h2>
+      <p id="labSub" class="sub">从两个历史极端窗中随机抽取一段。每 10 个报价日决策一次，按下一报价日现汇卖出价成交，到期自动补齐。</p>
+    </div>
+    <div style="display:flex;gap:24px;align-items:center">
+      <button id="labReset" class="pill-link" style="font-size:15px">切换另一段行情 ↻</button>
+      <button id="labClose" class="pill-link" style="font-size:15px;color:#edf4fb">返回汇报 ×</button>
+    </div>
+  </div>
+  <!-- Bottom floating trading bar (open, non-boxed) -->
+  <div id="labOrder" class="abs" style="left:56px;right:56px;top:528px;display:flex;align-items:center;gap:28px;z-index:6">
+    <div style="min-width:210px">
+      <div id="labRound" style="font:600 13px/1 var(--mono);color:var(--dim)"></div>
+      <div id="labSpot" class="num mint" style="font-size:34px;font-weight:700;margin-top:4px"></div>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:4px">
+      <div style="display:flex;justify-content:space-between;font-size:15px">
+        <span>本次拟买入 <b id="labQty" class="mint num"></b></span>
+        <span id="labInv" class="num dim"></span>
+      </div>
+      <input type="range" id="labAmount" min="0" max="40000" step="1000" value="5000" aria-label="本次购买美元金额">
+      <p id="labFill" style="font-size:13px;color:var(--dim)"></p>
+    </div>
+    <div class="trade-act">
+      <button id="labWait">本轮观望</button>
+      <button id="labAll">全额锁定</button>
+      <button id="labTrade">确认买入</button>
+    </div>
+  </div>
+  <!-- Completion comparison strip -->
+  <div id="labResult" hidden class="abs" style="left:56px;right:56px;top:524px;display:flex;align-items:center;justify-content:space-between;gap:36px;z-index:6">
+    <div>
+      <div style="font-size:14px;color:var(--dim)">购齐 40,000 美元合计支出</div>
+      <div id="labTotal" class="hero mint" style="font-size:56px;margin-top:4px"></div>
+      <div id="labAutoNote" style="font-size:13px;color:var(--dim);margin-top:4px"></div>
+    </div>
+    <div id="labDiff" style="display:flex;gap:30px;flex-wrap:wrap"></div>
+  </div>
+  <footer>
+    <span>演示报价由报告表 10 等额分批逐日支出精确反推；首轮自首个成交日观察、次日成交，个人决策频次与日频模型不同。</span>
+    <span>按 Esc 退出模拟</span>
+  </footer>
+</aside>
+
+<!-- ======================== Directory Drawer ======================== -->
+<aside id="menu" hidden role="dialog" aria-modal="true" aria-label="章节导航">
+  <div class="mhead">
+    <h2 style="font-size:36px">十四幕导航目录</h2>
+    <button id="menuClose" class="pill-link" style="font-size:16px">关闭 ×</button>
+  </div>
+  <div class="mgrid" id="menuGrid"></div>
+</aside>
+
+<!-- ======================== Bottom Navigation ======================== -->
+<nav aria-label="幻灯片控制栏">
+  <button id="back" class="arr" aria-label="上一页">‹</button>
+  <span id="pg">01 / 14</span>
+  <button id="forward" class="arr" aria-label="下一页">›</button>
+  <div id="prog" role="tablist" aria-label="页面进度"></div>
+  <button id="toc">目录</button>
+  <button id="pause" title="空格键暂停或继续动效">暂停动效</button>
+  <button id="replay" title="R 键重播本页">重播</button>
+  <button id="fs" title="F 键全屏">全屏</button>
+</nav>
+
+</div>
+</main>
+<script>
+const DATA = {"fx":{"USD":[["2022-01-03",100],["2022-01-07",100.284],["2022-01-13",100.008],["2022-01-19",99.78],["2022-01-25",99.482],["2022-01-31",100.031],["2022-02-04",100.016],["2022-02-10",99.922],["2022-02-16",99.67],["2022-02-22",99.485],["2022-02-28",99.23],["2022-03-04",99.379],["2022-03-10",99.412],["2022-03-16",99.909],["2022-03-22",100.119],["2022-03-28",100.213],["2022-04-01",100.047],["2022-04-07",100.016],["2022-04-13",100.143],["2022-04-19",100.551],["2022-04-25",103.13],["2022-04-29",103.901],["2022-05-05",104.64],["2022-05-11",105.718],["2022-05-18",106.182],["2022-05-24",104.648],["2022-05-30",104.742],["2022-06-03",104.734],["2022-06-09",105.257],["2022-06-15",105.616],["2022-06-21",105.214],["2022-06-27",105.261],["2022-07-01",105.41],["2022-07-07",105.363],["2022-07-13",105.671],["2022-07-19",106.071],["2022-07-25",106.182],["2022-07-29",106.088],["2022-08-04",106.159],["2022-08-10",105.773],["2022-08-16",106.772],["2022-08-22",107.7],["2022-08-26",108.076],["2022-09-01",108.635],["2022-09-07",109.564],["2022-09-13",109.595],["2022-09-19",110.201],["2022-09-23",112.136],["2022-09-29",112.128],["2022-10-05",111.828],["2022-10-11",112.756],["2022-10-17",113.189],["2022-10-21",113.716],["2022-10-27",113.685],["2022-11-02",114.643],["2022-11-08",113.763],["2022-11-14",111.23],["2022-11-18",111.985],["2022-11-24",112.505],["2022-11-30",111.561],["2022-12-06",110.043],["2022-12-12",109.752],["2022-12-16",109.721],["2022-12-22",109.901],["2022-12-28",109.799],["2023-01-03",108.682],["2023-01-09",106.543],["2023-01-13",105.585],["2023-01-19",106.637],["2023-01-25",106.859],["2023-01-31",106.253],["2023-02-06",106.835],["2023-02-10",107.094],["2023-02-16",107.982],["2023-02-22",108.415],["2023-02-28",109.06],["2023-03-06",109.013],["2023-03-10",108.682],["2023-03-16",108.494],["2023-03-22",108.235],["2023-03-28",108.18],["2023-04-03",108.213],["2023-04-07",108.101],["2023-04-13",108.069],["2023-04-19",108.337],["2023-04-25",108.997],["2023-05-01",109.052],["2023-05-05",108.729],["2023-05-11",109.319],["2023-05-17",110.066],["2023-05-23",110.901],["2023-05-29",111.262],["2023-06-02",111.403],["2023-06-08",111.922],["2023-06-14",112.442],["2023-06-20",113],["2023-06-26",113.865],["2023-06-30",114.165],["2023-07-06",114.092],["2023-07-12",112.732],["2023-07-18",112.953],["2023-07-24",112.996],["2023-07-28",112.429],["2023-08-03",112.745],["2023-08-09",113.396],["2023-08-15",114.537],["2023-08-21",114.607],["2023-08-25",114.693],["2023-08-31",114.199],["2023-09-06",115.072],["2023-09-12",114.788],["2023-09-18",114.678],["2023-09-22",114.827],["2023-09-28",114.843],["2023-10-04",114.993],["2023-10-10",114.756],["2023-10-16",114.985],["2023-10-20",115.087],["2023-10-26",115.095],["2023-11-01",115.095],["2023-11-07",114.489],["2023-11-13",114.67],["2023-11-17",113.492],["2023-11-23",112.421],["2023-11-29",112.147],["2023-12-05",112.366],["2023-12-11",112.886],["2023-12-15",111.974],["2023-12-21",112.288],["2023-12-27",112.319],["2024-01-02",112.366],["2024-01-08",112.531],["2024-01-12",112.76],["2024-01-18",113.215],["2024-01-24",112.508],["2024-01-30",112.902],["2024-02-05",113.231],["2024-02-09",113.247],["2024-02-15",113.364],["2024-02-21",113.082],["2024-02-27",113.2],["2024-03-04",113.239],["2024-03-08",113.058],["2024-03-14",113.153],["2024-03-20",113.215],["2024-03-26",113.546],["2024-04-01",113.727],["2024-04-05",113.782],["2024-04-11",113.852],["2024-04-17",113.86],["2024-04-23",113.954],["2024-04-29",113.86],["2024-05-03",113.766],["2024-05-09",113.609],["2024-05-15",113.593],["2024-05-21",113.805],["2024-05-27",113.947],["2024-05-31",113.923],["2024-06-06",113.986],["2024-06-12",113.86],["2024-06-18",114.119],["2024-06-24",114.158],["2024-06-28",114.285],["2024-07-04",114.34],["2024-07-10",114.442],["2024-07-16",114.317],["2024-07-22",114.403],["2024-07-26",114.096],["2024-08-01",113.97],["2024-08-07",112.886],["2024-08-13",112.547],["2024-08-19",112.335],["2024-08-23",112.068],["2024-08-29",111.682],["2024-09-04",111.878],["2024-09-10",111.99],["2024-09-16",111.659],["2024-09-20",110.904],["2024-09-26",110.267],["2024-10-02",110.48],["2024-10-08",111.061],["2024-10-14",111.455],["2024-10-18",111.824],["2024-10-23",112.109],["2024-10-28",112.166],["2024-11-01",112.068],["2024-11-06",112.61],["2024-11-11",113.019],["2024-11-15",113.774],["2024-11-20",113.907],["2024-11-25",113.962],["2024-11-29",113.796],["2024-12-04",114.433],["2024-12-09",114.535],["2024-12-13",114.511],["2024-12-18",114.607],["2024-12-23",114.811],["2024-12-27",114.827],["2025-01-01",114.905],["2025-01-06",115.307],["2025-01-10",115.354],["2025-01-15",115.331],["2025-01-20",115.039],["2025-01-24",113.994],["2025-01-29",114.166],["2025-02-03",115.203],["2025-02-07",114.67],["2025-02-12",114.96],["2025-02-17",114.033],["2025-02-21",114.009],["2025-02-26",114.174],["2025-03-03",114.67],["2025-03-07",113.962],["2025-03-12",113.788],["2025-03-17",113.851],["2025-03-21",114.056],["2025-03-26",114.268],["2025-03-31",114.064],["2025-04-04",114.464],["2025-04-09",115.629],["2025-04-14",114.897],["2025-04-18",114.795],["2025-04-24",114.811],["2025-04-29",114.654],["2025-05-03",114.182],["2025-05-08",113.868],["2025-05-13",113.349],["2025-05-17",113.506],["2025-05-22",113.349],["2025-05-27",113.192],["2025-05-31",113.286],["2025-06-05",112.892],["2025-06-10",113.065],["2025-06-14",113.033],["2025-06-19",113.08],["2025-06-24",112.814],["2025-06-28",112.869],["2025-07-03",112.767],["2025-07-08",112.923],["2025-07-12",112.837],["2025-07-17",112.986],["2025-07-22",112.782],["2025-07-26",112.798],["2025-07-31",113.255],["2025-08-05",113.018],["2025-08-09",113.01],["2025-08-14",112.955],["2025-08-19",112.971],["2025-08-23",112.798],["2025-08-28",112.184],["2025-09-02",112.31],["2025-09-06",112.263],["2025-09-11",112.012],["2025-09-16",111.911],["2025-09-20",112.018],["2025-09-25",112.252],["2025-09-30",112.071],["2025-10-04",112.106],["2025-10-09",112.172],["2025-10-14",112.294],["2025-10-18",112.159],["2025-10-23",112.064],["2025-10-28",111.67],["2025-11-01",112.043],["2025-11-06",112.015],["2025-11-11",111.954],["2025-11-15",111.734],["2025-11-20",111.885],["2025-11-25",111.45],["2025-11-29",111.348],["2025-12-04",111.251],["2025-12-09",111.11],["2025-12-13",111.036],["2025-12-18",110.78],["2025-12-23",110.565],["2025-12-27",110.25],["2026-01-01",109.964],["2026-01-06",109.854],["2026-01-10",109.824],["2026-01-15",109.595],["2026-01-20",109.495],["2026-01-24",109.583],["2026-01-29",109.272],["2026-02-03",109.139],["2026-02-07",109.158],["2026-02-12",108.585],["2026-02-17",108.674],["2026-02-21",108.674],["2026-02-26",107.654],["2026-03-03",108.815],["2026-03-07",108.632],["2026-03-12",108.24],["2026-03-17",108.32],["2026-03-21",108.655],["2026-03-26",108.756],["2026-03-31",108.509],["2026-04-04",108.37],["2026-04-09",107.494],["2026-04-14",107.216],["2026-04-18",107.301],["2026-04-23",107.428],["2026-04-28",107.557],["2026-05-02",107.505],["2026-05-07",107.009],["2026-05-12",106.912],["2026-05-16",107.224],["2026-05-21",107.049],["2026-05-26",106.746],["2026-05-30",106.501],["2026-06-04",106.567],["2026-06-09",106.526],["2026-06-13",106.437],["2026-06-18",106.485],["2026-06-23",106.809],["2026-06-27",106.987],["2026-07-02",106.733],["2026-07-07",106.89],["2026-07-11",106.626],["2026-07-16",106.529],["2026-07-21",106.443],["2026-07-25",106.548],["2026-07-30",106.225],["2026-08-04",106.138],["2026-08-08",106.16],["2026-08-13",106.077],["2026-08-18",106.079],["2026-08-22",105.762],["2026-08-27",105.713],["2026-09-01",105.715],["2026-09-05",105.596],["2026-09-10",105.585],["2026-09-15",105.57],["2026-09-19",105.39],["2026-09-24",105.638],["2026-09-29",105.536],["2026-10-03",105.555],["2026-10-08",105.478],["2026-10-13",105.272],["2026-10-17",105.21],["2026-10-22",105.009],["2026-10-27",104.864],["2026-10-31",104.706],["2026-11-05",104.904],["2026-11-10",105.067],["2026-11-14",104.979],["2026-11-19",105.257],["2026-11-24",104.831],["2026-11-28",104.706],["2026-12-03",104.784],["2026-12-08",104.982],["2026-12-12",105.139],["2026-12-14",105.312]],"JPY":[["2022-01-03",100],["2022-01-07",99.937],["2022-01-13",100.934],["2022-01-19",100.636],["2022-01-25",100.659],["2022-01-31",99.962],["2022-02-04",99.998],["2022-02-10",99.438],["2022-02-16",99.523],["2022-02-22",99.586],["2022-02-28",99.203],["2022-03-04",99.716],["2022-03-10",98.732],["2022-03-16",97.269],["2022-03-22",95.599],["2022-03-28",93.665],["2022-04-01",93.954],["2022-04-07",93.119],["2022-04-13",91.878],["2022-04-19",90.158],["2022-04-25",93.19],["2022-04-29",92.31],["2022-05-05",92.603],["2022-05-11",93.627],["2022-05-18",95.453],["2022-05-24",95.392],["2022-05-30",94.743],["2022-06-03",92.538],["2022-06-09",90.516],["2022-06-15",90.547],["2022-06-21",89.078],["2022-06-27",89.788],["2022-07-01",89.963],["2022-07-07",89.409],["2022-07-13",88.708],["2022-07-19",88.74],["2022-07-25",89.568],["2022-07-29",91.688],["2022-08-04",91.887],["2022-08-10",92.071],["2022-08-16",91.688],["2022-08-22",90.261],["2022-08-26",90.814],["2022-09-01",89.523],["2022-09-07",87.461],["2022-09-13",87.628],["2022-09-19",88.695],["2022-09-23",90.285],["2022-09-29",89.465],["2022-10-05",89.067],["2022-10-11",89.244],["2022-10-17",87.732],["2022-10-21",88.354],["2022-10-27",89.839],["2022-11-02",89.857],["2022-11-08",90.059],["2022-11-14",91.302],["2022-11-18",92.308],["2022-11-24",93.822],["2022-11-30",92.091],["2022-12-06",92.825],["2022-12-12",92.283],["2022-12-16",92.586],["2022-12-22",95.753],["2022-12-28",94.458],["2023-01-03",95.798],["2023-01-09",93.101],["2023-01-13",95.273],["2023-01-19",95.648],["2023-01-25",94.792],["2023-01-31",94.116],["2023-02-06",92.785],["2023-02-10",94.153],["2023-02-16",92.749],["2023-02-22",92.899],["2023-02-28",92.212],["2023-03-06",92.653],["2023-03-10",93.392],["2023-03-16",94.299],["2023-03-22",94.156],["2023-03-28",95.224],["2023-04-03",94.274],["2023-04-07",94.398],["2023-04-13",94.113],["2023-04-19",92.695],["2023-04-25",93.795],["2023-05-01",91.701],["2023-05-05",92.976],["2023-05-11",93.835],["2023-05-17",92.337],["2023-05-23",92.205],["2023-05-29",91.412],["2023-06-02",91.961],["2023-06-08",92.828],["2023-06-14",93.065],["2023-06-20",92.183],["2023-06-26",91.477],["2023-06-30",91.058],["2023-07-06",91.268],["2023-07-12",94.041],["2023-07-18",93.742],["2023-07-24",92.314],["2023-07-28",92.171],["2023-08-03",91.307],["2023-08-09",91.08],["2023-08-15",90.85],["2023-08-21",90.33],["2023-08-25",90.319],["2023-08-31",90.355],["2023-09-06",89.824],["2023-09-12",89.922],["2023-09-18",89.537],["2023-09-22",89.29],["2023-09-28",88.71],["2023-10-04",89.022],["2023-10-10",89.002],["2023-10-16",88.618],["2023-10-20",88.525],["2023-10-26",88.189],["2023-11-01",87.817],["2023-11-07",87.662],["2023-11-13",87.158],["2023-11-17",87.456],["2023-11-23",86.685],["2023-11-29",87.711],["2023-12-05",88.061],["2023-12-11",88.86],["2023-12-15",91.085],["2023-12-21",91.058],["2023-12-27",91.026],["2024-01-02",91.262],["2024-01-08",90.144],["2024-01-12",89.797],["2024-01-18",88.061],["2024-01-24",88.262],["2024-01-30",88.012],["2024-02-05",87.702],["2024-02-09",87.414],["2024-02-15",87.147],["2024-02-21",86.759],["2024-02-27",86.739],["2024-03-04",86.78],["2024-03-08",88.627],["2024-03-14",88.012],["2024-03-20",86.052],["2024-03-26",86.349],["2024-04-01",86.39],["2024-04-05",86.499],["2024-04-11",85.657],["2024-04-17",84.88],["2024-04-23",84.846],["2024-04-29",83.756],["2024-05-03",85.823],["2024-05-09",84.107],["2024-05-15",84.443],["2024-05-21",84.033],["2024-05-27",83.756],["2024-05-31",83.552],["2024-06-06",84.237],["2024-06-12",84.213],["2024-06-18",83.288],["2024-06-24",82.409],["2024-06-28",81.916],["2024-07-04",81.802],["2024-07-10",81.571],["2024-07-16",83.12],["2024-07-22",83.941],["2024-07-26",85.539],["2024-08-01",87.546],["2024-08-07",88.332],["2024-08-13",88.247],["2024-08-19",88.375],["2024-08-23",89.143],["2024-08-29",88.764],["2024-09-04",89.402],["2024-09-10",90.69],["2024-09-16",92.071],["2024-09-20",88.863],["2024-09-26",87.859],["2024-10-02",88.468],["2024-10-08",86.388],["2024-10-14",85.715],["2024-10-18",86.029],["2024-10-23",84.99],["2024-10-28",84.197],["2024-11-01",84.663],["2024-11-06",84.481],["2024-11-11",84.876],["2024-11-15",83.848],["2024-11-20",84.645],["2024-11-25",85.129],["2024-11-29",87.425],["2024-12-04",87.938],["2024-12-09",88.068],["2024-12-13",86.341],["2024-12-18",86.135],["2024-12-23",84.528],["2024-12-27",83.932],["2025-01-01",84.257],["2025-01-06",84.268],["2025-01-10",83.979],["2025-01-15",84.542],["2025-01-20",85.01],["2025-01-24",84.562],["2025-01-29",84.723],["2025-02-03",85.4],["2025-02-07",87.131],["2025-02-12",86.307],["2025-02-17",86.797],["2025-02-21",87.378],["2025-02-26",88.09],["2025-03-03",87.861],["2025-03-07",89.084],["2025-03-12",88.589],["2025-03-17",88.15],["2025-03-21",87.946],["2025-03-26",87.559],["2025-03-31",88.278],["2025-04-04",90.426],["2025-04-09",91.804],["2025-04-14",92.843],["2025-04-18",92.967],["2025-04-23",93.17],["2025-04-28",92.657],["2025-05-02",91.329],["2025-05-07",91.403],["2025-05-12",88.142],["2025-05-16",89.564],["2025-05-21",90.923],["2025-05-26",91.266],["2025-05-30",90.612],["2025-06-04",91.112],["2025-06-09",90.167],["2025-06-13",90.391],["2025-06-18",90.16],["2025-06-23",88.982],["2025-06-27",89.909],["2025-07-02",90.435],["2025-07-07",89.257],["2025-07-11",88.269],["2025-07-16",88.222],["2025-07-21",88.262],["2025-07-25",88.011],["2025-07-30",87.541],["2025-08-04",88.506],["2025-08-08",88.226],["2025-08-13",88.431],["2025-08-18",88.202],["2025-08-22",88.556],["2025-08-27",87.839],["2025-09-01",87.875],["2025-09-05",88.094],["2025-09-10",87.647],["2025-09-15",87.637],["2025-09-19",87.236],["2025-09-24",86.961],["2025-09-29",87.004],["2025-10-03",87.749],["2025-10-08",84.885],["2025-10-13",84.916],["2025-10-17",85.958],["2025-10-22",85.124],["2025-10-27",84.228],["2025-10-31",83.816],["2025-11-05",83.773],["2025-11-10",83.816],["2025-11-14",83.305],["2025-11-19",82.378],["2025-11-24",82.154],["2025-11-28",82.056],["2025-12-03",82.477],["2025-12-08",82.266],["2025-12-12",81.993],["2025-12-17",82.179],["2025-12-22",81.283],["2025-12-26",81.189],["2025-12-31",80.819],["2026-01-05",80.924],["2026-01-09",80.102],["2026-01-14",79.923],["2026-01-19",79.903],["2026-01-23",79.856],["2026-01-28",82.125],["2026-02-02",80.909],["2026-02-06",80.147],["2026-02-11",81.666],["2026-02-16",81.646],["2026-02-20",80.864],["2026-02-25",79.592],["2026-03-02",79.39],["2026-03-06",79.298],["2026-03-11",78.46],["2026-03-16",78.476],["2026-03-20",78.626],["2026-03-25",78.615],["2026-03-30",78.61],["2026-04-03",78.185],["2026-04-08",78.241],["2026-04-13",77.546],["2026-04-17",78.218],["2026-04-22",77.632],["2026-04-27",77.71],["2026-05-01",79.099],["2026-05-06",78.998],["2026-05-11",78.467],["2026-05-15",77.813],["2026-05-20",77.632],["2026-05-25",77.405],["2026-05-29",77.053],["2026-06-03",76.803],["2026-06-08",76.823],["2026-06-12",76.534],["2026-06-17",76.485],["2026-06-22",76.086],["2026-06-26",76.24],["2026-07-01",75.822],["2026-07-06",75.936],["2026-07-10",76.106],["2026-07-15",75.71],["2026-07-20",75.506],["2026-07-24",74.982],["2026-07-29",74.914],["2026-08-03",78.039],["2026-08-07",77.658],["2026-08-12",76.803],["2026-08-17",76.706],["2026-08-21",76.686],["2026-08-26",76.496],["2026-08-31",76.281],["2026-09-04",78.014],["2026-09-09",79.293],["2026-09-14",78.79],["2026-09-18",77.372],["2026-09-23",76.87],["2026-09-28",77.313],["2026-10-02",77.296],["2026-10-07",76.93],["2026-10-12",76.476],["2026-10-16",76.744],["2026-10-21",76.558],["2026-10-26",76.78],["2026-10-30",76.632],["2026-11-04",76.361],["2026-11-09",76.512],["2026-11-13",75.707],["2026-11-18",75.916],["2026-11-23",75.877],["2026-11-27",75.636],["2026-12-02",75.112],["2026-12-07",75.387],["2026-12-11",75.127],["2026-12-14",74.984]],"EUR":[["2022-01-03",100],["2022-01-07",100.628],["2022-01-13",101.378],["2022-01-19",100.079],["2022-01-25",99.242],["2022-01-31",99.032],["2022-02-04",101.103],["2022-02-10",101.362],["2022-02-16",100.233],["2022-02-22",99.774],["2022-02-28",98.439],["2022-03-04",95.89],["2022-03-10",96.78],["2022-03-16",97.195],["2022-03-22",97.664],["2022-03-28",97.243],["2022-04-01",97.667],["2022-04-07",96.433],["2022-04-13",96.226],["2022-04-19",95.996],["2022-04-25",97.63],["2022-04-29",96.797],["2022-05-05",97.292],["2022-05-11",98.63],["2022-05-18",98.498],["2022-05-24",99.325],["2022-05-30",99.886],["2022-06-03",99.343],["2022-06-09",99.223],["2022-06-15",97.179],["2022-06-21",98.234],["2022-06-27",98.781],["2022-07-01",97.121],["2022-07-07",94.72],["2022-07-13",94.269],["2022-07-19",96.014],["2022-07-25",95.908],["2022-07-29",95.737],["2022-08-04",95.999],["2022-08-10",96.772],["2022-08-16",96.1],["2022-08-22",94.687],["2022-08-26",95.593],["2022-09-01",95.5],["2022-09-07",96.423],["2022-09-13",96.965],["2022-09-19",97.538],["2022-09-23",96.434],["2022-09-29",96.944],["2022-10-05",97.585],["2022-10-11",96.94],["2022-10-17",98.221],["2022-10-21",98.508],["2022-10-27",100.362],["2022-11-02",100.114],["2022-11-08",101.094],["2022-11-14",101.539],["2022-11-18",102.635],["2022-11-24",103.698],["2022-11-30",101.988],["2022-12-06",102.081],["2022-12-12",102.539],["2022-12-16",103.092],["2022-12-22",102.961],["2022-12-28",103.35],["2023-01-03",101.588],["2023-01-09",101.218],["2023-01-13",101.082],["2023-01-19",101.912],["2023-01-25",102.728],["2023-01-31",101.826],["2023-02-06",101.41],["2023-02-10",101.315],["2023-02-16",101.888],["2023-02-22",102.133],["2023-02-28",102.528],["2023-03-06",102.976],["2023-03-10",102.818],["2023-03-16",101.766],["2023-03-22",103.332],["2023-03-28",103.729],["2023-04-03",104.192],["2023-04-07",104.285],["2023-04-13",105.62],["2023-04-19",104.953],["2023-04-25",105.882],["2023-05-01",105.954],["2023-05-05",106.017],["2023-05-11",105.568],["2023-05-17",105.382],["2023-05-23",105.661],["2023-05-29",105.375],["2023-06-02",105.708],["2023-06-08",106.636],["2023-06-14",107.976],["2023-06-20",108.981],["2023-06-26",109.907],["2023-06-30",110.205],["2023-07-06",109.732],["2023-07-12",110.907],["2023-07-18",112.112],["2023-07-24",110.753],["2023-07-28",109.681],["2023-08-03",109.139],["2023-08-09",110.043],["2023-08-15",110.694],["2023-08-21",110.306],["2023-08-25",109.404],["2023-08-31",109.457],["2023-09-06",109.001],["2023-09-12",108.895],["2023-09-18",108.458],["2023-09-22",108.273],["2023-09-28",107.405],["2023-10-04",106.812],["2023-10-10",107.75],["2023-10-16",107.221],["2023-10-20",107.786],["2023-10-26",107.222],["2023-11-01",107.262],["2023-11-07",108.188],["2023-11-13",108.388],["2023-11-17",109.271],["2023-11-23",108.46],["2023-11-29",108.84],["2023-12-05",107.403],["2023-12-11",107.25],["2023-12-15",108.078],["2023-12-21",109.145],["2023-12-27",110.297],["2024-01-02",108.754],["2024-01-08",109.184],["2024-01-12",109.335],["2024-01-18",108.595],["2024-01-24",108.413],["2024-01-30",108.174],["2024-02-05",107.39],["2024-02-09",107.984],["2024-02-15",107.966],["2024-02-21",108.068],["2024-02-27",108.6],["2024-03-04",108.768],["2024-03-08",109.565],["2024-03-14",108.945],["2024-03-20",108.665],["2024-03-26",108.731],["2024-04-01",107.919],["2024-04-05",108.685],["2024-04-11",107.877],["2024-04-17",107.16],["2024-04-23",107.783],["2024-04-29",107.915],["2024-05-03",108.44],["2024-05-09",108.208],["2024-05-15",109.077],["2024-05-21",109.251],["2024-05-27",109.418],["2024-05-31",109.285],["2024-06-06",109.688],["2024-06-12",109.174],["2024-06-18",108.322],["2024-06-24",108.309],["2024-06-28",108.266],["2024-07-04",109.34],["2024-07-10",109.56],["2024-07-16",110.036],["2024-07-22",110.067],["2024-07-26",109.572],["2024-08-01",108.735],["2024-08-07",109.058],["2024-08-13",108.999],["2024-08-19",109.947],["2024-08-23",110.735],["2024-08-29",109.436],["2024-09-04",109.619],["2024-09-10",109.192],["2024-09-16",109.728],["2024-09-20",109.427],["2024-09-26",109.073],["2024-10-02",108.131],["2024-10-08",107.737],["2024-10-14",107.586],["2024-10-18",107.23],["2024-10-23",107.107],["2024-10-28",107.003],["2024-11-01",107.753],["2024-11-06",107.158],["2024-11-11",107.128],["2024-11-15",106.062],["2024-11-20",106.628],["2024-11-25",105.583],["2024-11-29",106.345],["2024-12-04",106.424],["2024-12-09",106.691],["2024-12-13",105.939],["2024-12-18",106.423],["2024-12-23",105.993],["2024-12-27",105.692],["2025-01-01",105.206],["2025-01-06",105.124],["2025-01-10",104.954],["2025-01-15",104.983],["2025-01-20",104.799],["2025-01-24",105.309],["2025-01-29",105.367],["2025-02-03",104.318],["2025-02-07",105.192],["2025-02-12",105.298],["2025-02-17",105.778],["2025-02-21",105.787],["2025-02-26",105.909],["2025-03-03",105.589],["2025-03-07",108.958],["2025-03-12",109.698],["2025-03-17",109.506],["2025-03-21",109.209],["2025-03-26",108.979],["2025-03-31",109.288],["2025-04-04",112.109],["2025-04-09",113.097],["2025-04-14",115.693],["2025-04-18",115.418],["2025-04-23",115.502],["2025-04-28",115.475],["2025-05-02",114.7],["2025-05-07",114.034],["2025-05-12",111.3],["2025-05-16",111.735],["2025-05-21",113.579],["2025-05-26",113.743],["2025-05-30",113.689],["2025-06-04",114.082],["2025-06-09",114.038],["2025-06-13",115.437],["2025-06-18",115.258],["2025-06-23",115.336],["2025-06-27",116.964],["2025-07-02",117.5],["2025-07-07",117.129],["2025-07-11",116.705],["2025-07-16",116.428],["2025-07-21",116.683],["2025-07-25",116.954],["2025-07-30",114.794],["2025-08-04",115.544],["2025-08-08",116.57],["2025-08-13",116.896],["2025-08-18",116.649],["2025-08-22",116.785],["2025-08-27",115.486],["2025-09-01",116.158],["2025-09-05",116.631],["2025-09-10",116.026],["2025-09-15",116.526],["2025-09-19",116.241],["2025-09-24",116.486],["2025-09-29",116.209],["2025-10-03",116.411],["2025-10-08",115.328],["2025-10-13",114.767],["2025-10-17",115.681],["2025-10-22",115.106],["2025-10-27",115.092],["2025-10-31",114.212],["2025-11-05",113.779],["2025-11-10",114.366],["2025-11-14",114.577],["2025-11-19",114.208],["2025-11-24",113.85],["2025-11-28",113.926],["2025-12-03",114.533],["2025-12-08",114.35],["2025-12-12",115.145],["2025-12-17",115.08],["2025-12-22",115.102],["2025-12-26",114.728],["2025-12-31",114.077],["2026-01-05",113.75],["2026-01-09",112.899],["2026-01-14",113.031],["2026-01-19",112.702],["2026-01-23",113.88],["2026-01-28",115.382],["2026-02-02",113.915],["2026-02-06",113.983],["2026-02-11",114.061],["2026-02-16",113.872],["2026-02-20",113.252],["2026-02-25",112.618],["2026-03-02",112.2],["2026-03-06",110.949],["2026-03-11",110.573],["2026-03-16",110.091],["2026-03-20",110.786],["2026-03-25",111.007],["2026-03-30",110.12],["2026-04-03",110.309],["2026-04-08",111.075],["2026-04-13",111.235],["2026-04-17",111.929],["2026-04-22",111.242],["2026-04-27",111.386],["2026-05-01",111.832],["2026-05-06",111.382],["2026-05-11",111.327],["2026-05-15",110.121],["2026-05-20",109.879],["2026-05-25",109.842],["2026-05-29",109.9],["2026-06-03",109.366],["2026-06-08",108.891],["2026-06-12",108.882],["2026-06-17",108.959],["2026-06-22",107.721],["2026-06-26",107.766],["2026-07-01",107.532],["2026-07-06",107.974],["2026-07-10",107.754],["2026-07-15",107.622],["2026-07-20",107.42],["2026-07-24",107.201],["2026-07-29",107.153],["2026-08-03",108.131],["2026-08-07",108.426],["2026-08-12",108.224],["2026-08-17",108.646],["2026-08-21",109.217],["2026-08-26",108.931],["2026-08-31",108.563],["2026-09-04",108.484],["2026-09-09",108.505],["2026-09-14",107.753],["2026-09-18",106.799],["2026-09-23",106.342],["2026-09-28",106.073],["2026-10-02",105.287],["2026-10-07",104.354],["2026-10-12",103.891],["2026-10-16",104.476],["2026-10-21",104.144],["2026-10-26",103.684],["2026-10-30",103.3],["2026-11-04",104.256],["2026-11-09",103.878],["2026-11-13",102.369],["2026-11-18",101.698],["2026-11-23",101.061],["2026-11-27",101.247],["2026-12-02",100.558],["2026-12-07",100.745],["2026-12-11",100.242],["2026-12-14",100.018]],"GBP":[["2022-01-03",100],["2022-01-07",101.155],["2022-01-13",102.127],["2022-01-19",101.145],["2022-01-25",99.681],["2022-01-31",99.921],["2022-02-04",100.47],["2022-02-10",101.147],["2022-02-16",100.574],["2022-02-22",100.246],["2022-02-28",99.009],["2022-03-04",97.681],["2022-03-10",97.061],["2022-03-16",97.325],["2022-03-22",98.548],["2022-03-28",97.516],["2022-04-01",97.483],["2022-04-07",97.087],["2022-04-13",97.164],["2022-04-19",97.21],["2022-04-25",97.442],["2022-04-29",96.95],["2022-05-05",96.1],["2022-05-11",96.877],["2022-05-18",97.847],["2022-05-24",97.391],["2022-05-30",98.553],["2022-06-03",97.612],["2022-06-09",97.988],["2022-06-15",94.664],["2022-06-21",96.025],["2022-06-27",96.272],["2022-07-01",94.457],["2022-07-07",93.992],["2022-07-13",93.645],["2022-07-19",94.788],["2022-07-25",95.021],["2022-07-29",96.001],["2022-08-04",95.774],["2022-08-10",96.331],["2022-08-16",96.025],["2022-08-22",94.202],["2022-08-26",94.613],["2022-09-01",93.188],["2022-09-07",93.421],["2022-09-13",93.888],["2022-09-19",93.432],["2022-09-23",91.121],["2022-09-29",91.982],["2022-10-05",93.723],["2022-10-11",93.109],["2022-10-17",96.05],["2022-10-21",94.672],["2022-10-27",97.806],["2022-11-02",97.753],["2022-11-08",97.467],["2022-11-14",96.869],["2022-11-18",99.208],["2022-11-24",101.632],["2022-11-30",99.08],["2022-12-06",99.524],["2022-12-12",100.224],["2022-12-16",99.314],["2022-12-22",98.179],["2022-12-28",98.659],["2023-01-03",97.041],["2023-01-09",96.517],["2023-01-13",95.806],["2023-01-19",97.895],["2023-01-25",97.788],["2023-01-31",97.052],["2023-02-06",95.55],["2023-02-10",96.372],["2023-02-16",96.247],["2023-02-22",97.48],["2023-02-28",98.302],["2023-03-06",97.473],["2023-03-10",97.809],["2023-03-16",97.583],["2023-03-22",98.483],["2023-03-28",99.237],["2023-04-03",99.725],["2023-04-07",99.767],["2023-04-13",100.574],["2023-04-19",100.155],["2023-04-25",100.53],["2023-05-01",101.432],["2023-05-05",102.208],["2023-05-11",101.713],["2023-05-17",102.048],["2023-05-23",102.377],["2023-05-29",102.156],["2023-06-02",103.322],["2023-06-08",104.351],["2023-06-14",106.089],["2023-06-20",106.986],["2023-06-26",107.67],["2023-06-30",107.833],["2023-07-06",107.783],["2023-07-12",108.853],["2023-07-18",109.587],["2023-07-24",107.772],["2023-07-28",107.534],["2023-08-03",106.536],["2023-08-09",107.194],["2023-08-15",108.493],["2023-08-21",108.484],["2023-08-25",107.131],["2023-08-31",107.449],["2023-09-06",106.85],["2023-09-12",106.417],["2023-09-18",105.666],["2023-09-22",104.645],["2023-09-28",104.301],["2023-10-04",103.59],["2023-10-10",104.759],["2023-10-16",104.198],["2023-10-20",103.897],["2023-10-26",103.614],["2023-11-01",103.776],["2023-11-07",104.599],["2023-11-13",104.399],["2023-11-17",104.835],["2023-11-23",104.766],["2023-11-29",105.801],["2023-12-05",105.315],["2023-12-11",105.274],["2023-12-15",105.68],["2023-12-21",105.609],["2023-12-27",106.707],["2024-01-02",105.407],["2024-01-08",106.624],["2024-01-12",106.924],["2024-01-18",106.557],["2024-01-24",106.552],["2024-01-30",106.211],["2024-02-05",105.353],["2024-02-09",106.351],["2024-02-15",105.906],["2024-02-21",105.986],["2024-02-27",106.703],["2024-03-04",106.857],["2024-03-08",108.216],["2024-03-14",107.188],["2024-03-20",106.919],["2024-03-26",106.547],["2024-04-01",105.973],["2024-04-05",106.481],["2024-04-11",105.989],["2024-04-17",105.303],["2024-04-23",105.288],["2024-04-29",106.193],["2024-05-03",106.19],["2024-05-09",105.553],["2024-05-15",106.822],["2024-05-21",107.555],["2024-05-27",108.162],["2024-05-31",107.827],["2024-06-06",108.292],["2024-06-12",108.647],["2024-06-18",107.58],["2024-06-24",107.574],["2024-06-28",107.346],["2024-07-04",108.459],["2024-07-10",109.228],["2024-07-16",110.077],["2024-07-22",109.734],["2024-07-26",109.051],["2024-08-01",108.159],["2024-08-07",106.643],["2024-08-13",107.26],["2024-08-19",108.344],["2024-08-23",109.868],["2024-08-29",109.375],["2024-09-04",109.284],["2024-09-10",108.734],["2024-09-16",109.243],["2024-09-20",109.666],["2024-09-26",109.995],["2024-10-02",109.1],["2024-10-08",108.089],["2024-10-14",108.1],["2024-10-18",108.24],["2024-10-23",108.217],["2024-10-28",107.93],["2024-11-01",107.345],["2024-11-06",107.839],["2024-11-11",108.475],["2024-11-15",107.177],["2024-11-20",107.392],["2024-11-25",106.639],["2024-11-29",107.474],["2024-12-04",107.956],["2024-12-09",108.266],["2024-12-13",107.76],["2024-12-18",108.206],["2024-12-23",107.357],["2024-12-27",106.886],["2025-01-01",106.857],["2025-01-06",106.613],["2025-01-10",105.292],["2025-01-15",104.577],["2025-01-20",104.406],["2025-01-24",105.008],["2025-01-29",105.643],["2025-02-03",105.097],["2025-02-07",105.862],["2025-02-12",106.336],["2025-02-17",106.714],["2025-02-21",107.286],["2025-02-26",107.246],["2025-03-03",107.403],["2025-03-07",109.138],["2025-03-12",109.344],["2025-03-17",109.447],["2025-03-21",109.61],["2025-03-26",109.839],["2025-03-31",109.864],["2025-04-04",111.39],["2025-04-09",110.364],["2025-04-14",112.11],["2025-04-18",113.222],["2025-04-23",113.487],["2025-04-28",114.188],["2025-05-02",113.058],["2025-05-07",112.722],["2025-05-12",111.192],["2025-05-16",111.753],["2025-05-21",113.215],["2025-05-26",113.961],["2025-05-30",113.393],["2025-06-04",113.909],["2025-06-09",113.807],["2025-06-13",114.15],["2025-06-18",113.221],["2025-06-23",113.337],["2025-06-27",115.056],["2025-07-02",114.088],["2025-07-07",114.409],["2025-07-11",113.223],["2025-07-16",112.75],["2025-07-21",113.115],["2025-07-25",112.56],["2025-07-30",111.701],["2025-08-04",111.518],["2025-08-08",112.981],["2025-08-13",113.78],["2025-08-18",113.577],["2025-08-22",113.367],["2025-08-27",112.684],["2025-09-01",112.968],["2025-09-05",112.962],["2025-09-10",112.782],["2025-09-15",113.225],["2025-09-19",112.133],["2025-09-24",112.127],["2025-09-29",111.862],["2025-10-03",112.322],["2025-10-08",111.911],["2025-10-13",111.136],["2025-10-17",111.82],["2025-10-22",111.415],["2025-10-27",110.806],["2025-10-31",109.3],["2025-11-05",108.682],["2025-11-10",109.497],["2025-11-14",108.998],["2025-11-19",108.717],["2025-11-24",108.713],["2025-11-28",109.419],["2025-12-03",110.059],["2025-12-08",110.071],["2025-12-12",110.175],["2025-12-17",110.192],["2025-12-22",110.657],["2025-12-26",110.627],["2025-12-31",109.849],["2026-01-05",110.311],["2026-01-09",109.417],["2026-01-14",109.655],["2026-01-19",109.301],["2026-01-23",110.457],["2026-01-28",111.786],["2026-02-02",110.689],["2026-02-06",110.382],["2026-02-11",110.304],["2026-02-16",110.093],["2026-02-20",109.018],["2026-02-25",108.562],["2026-03-02",107.913],["2026-03-06",107.65],["2026-03-11",107.663],["2026-03-16",107.173],["2026-03-20",107.387],["2026-03-25",107.868],["2026-03-30",106.634],["2026-04-03",106.218],["2026-04-08",107.321],["2026-04-13",107.472],["2026-04-17",108.072],["2026-04-22",107.799],["2026-04-27",108.15],["2026-05-01",108.853],["2026-05-06",108.306],["2026-05-11",108.437],["2026-05-15",106.108],["2026-05-20",106.837],["2026-05-25",107.074],["2026-05-29",106.615],["2026-06-03",106.422],["2026-06-08",105.83],["2026-06-12",106.068],["2026-06-17",105.851],["2026-06-22",104.939],["2026-06-26",105.047],["2026-07-01",105.41],["2026-07-06",106.189],["2026-07-10",106.302],["2026-07-15",106.79],["2026-07-20",106.176],["2026-07-24",105.626],["2026-07-29",105.163],["2026-08-03",106.1],["2026-08-07",106.433],["2026-08-12",106.518],["2026-08-17",106.865],["2026-08-21",107.201],["2026-08-26",106.835],["2026-08-31",106.457],["2026-09-04",106.131],["2026-09-09",106.274],["2026-09-14",105.817],["2026-09-18",104.731],["2026-09-23",104.001],["2026-09-28",103.982],["2026-10-02",103.971],["2026-10-07",103.575],["2026-10-12",103.355],["2026-10-16",104.237],["2026-10-21",104.46],["2026-10-26",104.067],["2026-10-30",104.172],["2026-11-04",105.087],["2026-11-09",104.553],["2026-11-13",103.173],["2026-11-18",102.517],["2026-11-23",101.542],["2026-11-27",101.959],["2026-12-02",101.45],["2026-12-07",101.281],["2026-12-11",101.011],["2026-12-14",100.643]]},"cases":{"val2023_2025":{"B1":[[0,0,0],[1,0,0],[2,0,0],[3,0,0],[4,0,0],[5,0,0],[6,0,0],[7,0,0],[8,0,0],[9,0,0],[10,0,0],[11,0,0],[12,0,0],[13,0,0],[14,0,0],[15,0,0],[16,0,0],[17,0,0],[18,0,0],[19,0,0],[20,0,0],[21,0,0],[22,0,0],[23,0,0],[24,0,0],[25,0,0],[26,0,0],[27,0,0],[28,0,0],[29,0,0],[30,0,0],[31,0,0],[32,0,0],[33,0,0],[34,0,0],[35,0,0],[36,0,0],[37,0,0],[38,0,0],[39,0,0],[40,0,0],[41,0,0],[42,0,0],[43,0,0],[44,0,0],[45,0,0],[46,0,0],[47,0,0],[48,0,0],[49,0,0],[50,0,0],[51,0,0],[52,0,0],[53,0,0],[54,0,0],[55,0,0],[56,0,0],[57,0,0],[58,0,0],[59,100,291024]],"B2":[[0,1.6667,4601.799999999999],[1,3.3333,9204.933333333332],[2,5,13801.066666666666],[3,6.6667,18392.466666666667],[4,8.3333,22984.533333333333],[5,10,27584],[6,11.6667,32179.8],[7,13.3333,36782.6],[8,15,41376.73333333333],[9,16.6667,45983.533333333326],[10,18.3333,50592.33333333333],[11,20,55223.2],[12,21.6667,59851.066666666666],[13,23.3333,64480.933333333334],[14,25,69103.13333333333],[15,26.6667,73736.33333333333],[16,28.3333,78369.53333333333],[17,30,82993.06666666665],[18,31.6667,87613.19999999998],[19,33.3333,92232.66666666664],[20,35,96852.79999999997],[21,36.6667,101478.33333333331],[22,38.3333,106111.86666666664],[23,40,110756.39999999997],[24,41.6667,115406.99999999997],[25,43.3333,120053.86666666664],[26,45,124716.46666666665],[27,46.6667,129392.73333333331],[28,48.3333,134098.7333333333],[29,50,138781.7333333333],[30,51.6667,143484.06666666665],[31,53.3333,148195.8],[32,55,152913.46666666665],[33,56.6667,157643.53333333333],[34,58.3333,162366.93333333332],[35,60,167094],[36,61.6667,171826.06666666668],[37,63.3333,176579.2],[38,65,181323.6666666667],[39,66.6667,186056.73333333337],[40,68.3333,190805.8666666667],[41,70,195565.6666666667],[42,71.6667,200328.13333333336],[43,73.3333,205083.2666666667],[44,75,209847.4666666667],[45,76.6667,214623.66666666672],[46,78.3333,219407.53333333338],[47,80,224184.7333333334],[48,81.6667,228953.26666666672],[49,83.3333,233716.46666666673],[50,85,238502.66666666674],[51,86.6667,243303.60000000006],[52,88.3333,248102.53333333338],[53,90,252899.1333333334],[54,91.6667,257704.7333333334],[55,93.3333,262542.4000000001],[56,95,267367.06666666677],[57,96.6667,272209.73333333345],[58,98.3333,277053.73333333345],[59,100,281904.13333333336]],"M1":[[0,0,0],[1,0,0],[2,0,0],[3,0,0],[4,3.3333,9184.133333333333],[5,6.6667,18383.066666666666],[6,6.6667,18383.066666666666],[7,6.6667,18383.066666666666],[8,6.6667,18383.066666666666],[9,6.6667,18383.066666666666],[10,6.6667,18383.066666666666],[11,6.6667,18383.066666666666],[12,10,27638.799999999996],[13,13.3333,36898.533333333326],[14,16.6667,46142.93333333333],[15,16.6667,46142.93333333333],[16,16.6667,46142.93333333333],[17,20,55389.99999999999],[18,20,55389.99999999999],[19,23.3333,64628.93333333333],[20,26.6667,73869.2],[21,26.6667,73869.2],[22,26.6667,73869.2],[23,26.6667,73869.2],[24,26.6667,73869.2],[25,26.6667,73869.2],[26,26.6667,73869.2],[27,30,83221.73333333334],[28,33.3333,92633.73333333334],[29,36.6667,101999.73333333334],[30,40,111404.40000000001],[31,43.3333,120827.86666666667],[32,46.6667,130263.2],[33,50,139723.3333333333],[34,53.3333,149170.1333333333],[35,56.6667,158624.26666666663],[36,60,168088.39999999997],[37,63.3333,177594.66666666663],[38,66.6667,187083.59999999995],[39,70,196549.73333333328],[40,73.3333,206047.99999999994],[41,76.6667,215567.59999999995],[42,80,225092.53333333327],[43,83.3333,234602.79999999993],[44,86.6667,244131.19999999992],[45,86.6667,244131.19999999992],[46,90,253698.93333333326],[47,93.3333,263253.33333333326],[48,96.6667,272790.3999999999],[49,96.6667,272790.3999999999],[50,96.6667,272790.3999999999],[51,100,282392.26666666655],[52,100,282392.2666666666],[53,100,282392.2666666666],[54,100,282392.2666666666],[55,100,282392.2666666666],[56,100,282392.2666666666],[57,100,282392.2666666666],[58,100,282392.2666666666],[59,100,282392.2666666667]],"M3":[[0,0.6388,1763.8480169739403],[1,2.0061,5540.0163238107425],[2,2.853,7875.492187638191],[3,3.8408,10596.941691957105],[4,5.6901,15692.002562661175],[5,7.729,21318.76917753427],[6,9.0871,25063.769657687422],[7,9.9415,27423.32272287043],[8,11.3132,31204.26668324698],[9,12.2578,33815.24452441549],[10,13.6396,37636.40938267826],[11,15.0565,41573.14618186309],[12,17.0884,47215.25681618921],[13,18.9518,52391.68829450159],[14,20.8208,57574.87041580727],[15,22.2533,61557.30777174503],[16,23.8332,65949.31904791862],[17,25.8007,71407.27567462792],[18,27.0458,74858.82231968036],[19,28.9969,80266.54333761212],[20,31.0777,86034.72250331896],[21,32.7998,90814.20828898005],[22,34.281,94932.18406771199],[23,35.9619,99616.16719585922],[24,37.6327,104278.30221898273],[25,39.1616,108541.0803424746],[26,40.9102,113433.08805134887],[27,42.9547,119169.37299020219],[28,45.0098,124972.08575529774],[29,47.1649,131027.58353281778],[30,48.9478,136057.73349851725],[31,51.0984,142137.54121968703],[32,52.9505,147380.22045699751],[33,54.8764,152845.91494128716],[34,56.9775,158800.61262885106],[35,58.8421,164089.14333782767],[36,60.6868,169326.69088849274],[37,62.6258,174856.443560084],[38,64.5161,180237.5465604666],[39,66.3553,185460.62572577293],[40,68.2176,190767.14489594803],[41,70.0471,195991.95162332087],[42,71.8968,201277.5152323801],[43,73.6907,206395.4927617615],[44,75.4762,211499.5278329707],[45,77.1084,216176.76916342846],[46,78.8753,221248.4122625788],[47,80.5722,226112.30830365873],[48,82.3107,231086.30765118933],[49,83.8271,235419.9783983044],[50,85.3269,239727.13695553516],[51,87.0399,244661.38922118535],[52,88.683,249392.53115453274],[53,90.3074,254067.58967607934],[54,91.8968,258650.39948030576],[55,93.5592,263475.6994907751],[56,95.1989,268222.16136146284],[57,96.8019,272879.8290338352],[58,98.4141,277565.5635548344],[59,100,282180.9369219077]]},"test2026":{"B1":[[0,0,0],[1,0,0],[2,0,0],[3,0,0],[4,0,0],[5,0,0],[6,0,0],[7,0,0],[8,0,0],[9,0,0],[10,0,0],[11,0,0],[12,0,0],[13,0,0],[14,0,0],[15,0,0],[16,0,0],[17,0,0],[18,0,0],[19,0,0],[20,0,0],[21,0,0],[22,0,0],[23,0,0],[24,0,0],[25,0,0],[26,0,0],[27,0,0],[28,0,0],[29,0,0],[30,0,0],[31,0,0],[32,0,0],[33,0,0],[34,0,0],[35,0,0],[36,0,0],[37,0,0],[38,0,0],[39,0,0],[40,0,0],[41,0,0],[42,0,0],[43,0,0],[44,0,0],[45,0,0],[46,0,0],[47,0,0],[48,0,0],[49,0,0],[50,0,0],[51,0,0],[52,0,0],[53,0,0],[54,0,0],[55,0,0],[56,0,0],[57,0,0],[58,0,0],[59,100,271656]],"B2":[[0,1.6667,4618.666666666666],[1,3.3333,9239.866666666665],[2,5,13859.066666666666],[3,6.6667,18469.199999999997],[4,8.3333,23062.93333333333],[5,10,27666.33333333333],[6,11.6667,32266.799999999996],[7,13.3333,36870.99999999999],[8,15,41475.19999999999],[9,16.6667,46061.93333333332],[10,18.3333,50627.13333333332],[11,20,55194.13333333332],[12,21.6667,59759.39999999998],[13,23.3333,64326.066666666644],[14,25,68890.86666666664],[15,26.6667,73446.06666666664],[16,28.3333,78002.66666666664],[17,30,82562.39999999998],[18,31.6667,87119.53333333331],[19,33.3333,91678.33333333331],[20,35,96234.46666666665],[21,36.6667,100794.39999999998],[22,38.3333,105357.53333333331],[23,40,109921.73333333331],[24,41.6667,114488.26666666663],[25,43.3333,119056.06666666664],[26,45,123618.1333333333],[27,46.6667,128187.79999999997],[28,48.3333,132759.1333333333],[29,50,137323.79999999996],[30,51.6667,141891.26666666663],[31,53.3333,146458.7333333333],[32,55,151026.19999999998],[33,56.6667,155593.66666666666],[34,58.3333,160146.26666666666],[35,60,164692.66666666666],[36,61.6667,169238.13333333333],[37,63.3333,173783.2],[38,65,178324.2],[39,66.6667,182866.46666666667],[40,68.3333,187404.4],[41,70,191940.66666666666],[42,71.6667,196493.59999999998],[43,73.3333,201049.1333333333],[44,75,205593.99999999997],[45,76.6667,210148.46666666665],[46,78.3333,214692.06666666665],[47,80,219240.13333333333],[48,81.6667,223781.8],[49,83.3333,228326.26666666666],[50,85,232859],[51,86.6667,237394.2],[52,88.3333,241924.80000000002],[53,90,246453.33333333334],[54,91.6667,250975.73333333334],[55,93.3333,255500.53333333333],[56,95,260022.93333333332],[57,96.6667,264542.26666666666],[58,98.3333,269070.6],[59,100,273598.19999999995]],"M1":[[0,0,0],[1,0,0],[2,0,0],[3,0,0],[4,0,0],[5,0,0],[6,0,0],[7,0,0],[8,0,0],[9,0,0],[10,0,0],[11,3.3333,9133.999999999998],[12,3.3333,9133.999999999998],[13,3.3333,9133.999999999998],[14,3.3333,9133.999999999998],[15,3.3333,9133.999999999998],[16,3.3333,9133.999999999998],[17,3.3333,9133.999999999998],[18,3.3333,9133.999999999998],[19,3.3333,9133.999999999998],[20,3.3333,9133.999999999998],[21,3.3333,9133.999999999998],[22,3.3333,9133.999999999998],[23,3.3333,9133.999999999998],[24,3.3333,9133.999999999998],[25,3.3333,9133.999999999998],[26,3.3333,9133.999999999998],[27,3.3333,9133.999999999998],[28,3.3333,9133.999999999998],[29,3.3333,9133.999999999998],[30,3.3333,9133.999999999998],[31,3.3333,9133.999999999998],[32,3.3333,9133.999999999998],[33,3.3333,9133.999999999998],[34,3.3333,9133.999999999998],[35,3.3333,9133.999999999998],[36,3.3333,9133.999999999998],[37,3.3333,9133.999999999998],[38,3.3333,9133.999999999998],[39,3.3333,9133.999999999998],[40,3.3333,9133.999999999998],[41,3.3333,9133.999999999998],[42,3.3333,9133.999999999998],[43,3.3333,9133.999999999998],[44,3.3333,9133.999999999998],[45,3.3333,9133.999999999998],[46,3.3333,9133.999999999998],[47,3.3333,9133.999999999998],[48,3.3333,9133.999999999998],[49,3.3333,9133.999999999998],[50,3.3333,9133.999999999998],[51,3.3333,9133.999999999998],[52,3.3333,9133.999999999998],[53,3.3333,9133.999999999998],[54,3.3333,9133.999999999998],[55,3.3333,9133.999999999998],[56,3.3333,9133.999999999998],[57,3.3333,9133.999999999998],[58,3.3333,9133.999999999998],[59,100,271734.8]],"M3":[[0,1.4137,3917.52375327674],[1,2.6341,7301.431105677536],[2,4.1661,11547.542358987597],[3,5.6634,15689.057572269998],[4,6.9386,19203.958289168404],[5,8.4328,23330.91033406634],[6,9.8404,27216.36246444084],[7,11.1995,30970.8503519547],[8,12.5142,34602.72810878101],[9,13.7526,38010.76004241187],[10,15.3482,42381.26638526388],[11,17.0789,47123.887511812965],[12,18.6564,51444.76364028451],[13,20.2084,55697.43056754806],[14,21.6826,59735.052795215815],[15,23.1495,63744.28395111572],[16,24.7627,68154.71517715353],[17,26.2637,72261.2376824632],[18,27.7454,76312.57501738844],[19,29.2076,80311.97835952694],[20,30.6784,84332.81302260187],[21,32.2047,88508.70542555948],[22,33.647,92457.5811921184],[23,35.0375,96265.34827917194],[24,36.4667,100181.29530328466],[25,37.9252,104178.67437208172],[26,39.4464,108342.4783825062],[27,40.9593,112490.53401031418],[28,42.4844,116673.46520272832],[29,43.9445,120672.46921818718],[30,45.4372,124763.23642453604],[31,46.9887,129014.95432334789],[32,48.5609,133323.51357285032],[33,50.1322,137629.68463220756],[34,51.7036,141922.23655617927],[35,53.4344,146643.4744746995],[36,55.1372,151287.45093618095],[37,56.8074,155842.0864680934],[38,58.5081,160475.87042622492],[39,60.2547,165236.06892213927],[40,61.9982,169983.08966286862],[41,63.7811,174835.6861469132],[42,65.6024,179811.1557381396],[43,67.5175,185045.80104070634],[44,69.4097,190205.71321971435],[45,71.3259,195441.96369853657],[46,73.3229,200886.10956945442],[47,75.2981,206276.0707094891],[48,77.2325,211547.34921818768],[49,79.1742,216841.73206921606],[50,81.1264,222150.87365048804],[51,83.1401,227630.41230928138],[52,85.1581,233116.12064280064],[53,87.2159,238707.3801592576],[54,89.2847,244320.94602002847],[55,91.3843,250021.30456020997],[56,93.5024,255768.5777391759],[57,95.6455,261579.68031193255],[58,97.81,267460.8002271804],[59,100,273409.97460322746]]}}};
+const TUITION = [["2023-04-10",690.27],["2023-04-11",690.47],["2023-04-12",689.42],["2023-04-13",688.71],["2023-04-14",688.81],["2023-04-17",689.92],["2023-04-18",689.37],["2023-04-19",690.42],["2023-04-20",689.12],["2023-04-21",691.02],["2023-04-24",691.32],["2023-04-25",694.63],["2023-04-26",694.18],["2023-04-27",694.48],["2023-04-28",693.33],["2023-05-01",694.98],["2023-05-02",694.98],["2023-05-03",693.53],["2023-05-04",693.02],["2023-05-05",692.92],["2023-05-08",693.02],["2023-05-09",693.83],["2023-05-10",695.03],["2023-05-11",696.68],["2023-05-12",697.59],["2023-05-15",697.03],["2023-05-16",699.39],["2023-05-17",701.44],["2023-05-18",705.9],["2023-05-19",702.45],["2023-05-22",705.35],["2023-05-23",706.76],["2023-05-24",707.65],["2023-05-25",709.51],["2023-05-26",708.51],["2023-05-29",709.06],["2023-05-30",709.81],["2023-05-31",712.97],["2023-06-01",711.67],["2023-06-02",709.96],["2023-06-05",712.37],["2023-06-06",713.97],["2023-06-07",714.37],["2023-06-08",713.27],["2023-06-09",714.63],["2023-06-12",716.43],["2023-06-13",717.58],["2023-06-14",716.58],["2023-06-15",715.28],["2023-06-16",714.48],["2023-06-19",717.93],["2023-06-20",720.14],["2023-06-21",719.84],["2023-06-22",719.49],["2023-06-23",720.84],["2023-06-26",725.65],["2023-06-27",723.7],["2023-06-28",726.4],["2023-06-29",726.6],["2023-06-30",727.56]];
+const WORLD_B64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8H8AAAAAAAAAAAAAAAAAAAAA//8AAAAAAAAAAAAAAAAAAAAA//8BAAAAAAAAAAAAAAAAAAAA/38AAAAAgP9/AAAAAAAAAAAA/j8AAAAA/P//HwAAAP8PAAMA/A8AgH/4//////8BgP///x8A+AcA4P////////8/wP///38A+AEA8P////////8fwP////8AYAAA/P////////8PwB////9gAAAA8P////////8HgAD8///4AADA8P////////EBAAD4////AQDw+P///////8AAAADg////AwDA/P///////wAAAADA////AQAA/////////wAAAADA////AAAA/////////wAAAADA//8fAACAx///////PwMAAADA//8PAADw4f//////HwEAAACA//8HAADwQPj/////DAAAAAAA//8DAAAAD8D/////iQAAAAAA/v8DAADgH8D/////EAAAAAAA/P8BAADw/+//////AAAAAAAA+I8AAAD4/9/v////AQAAAAAA8IEAAAD4//+f////AAAAAAAA4AEAAAD8//8/+P9/AAAAAAAAwAEBAAD8//8/8O8PAAAAAAAAgB8AAAD8//8/4MMHAAAAAAAAADwAAAD+//8e4IEPAQAAAAAAADAAAAD+//8HwIEHAQAAAAAAACAAAAD8//8PwIACAwAAAAAAAID+AAD4//8PAAAAAgAAAAAAAAD+AQDw//8HAAAAAAAAAAAAAAD/BwAA8P8DAABgAAAAAAAAAAD/DwAA8P8DAABwAAAAAAAAAAD/PwAA8P8BAABxAAAAAAAAAAD//wAA4P8AAAACwAEAAAAAAAD//wMA4P8AAAAIgAMAAAAAAAD+/wMA4P8AAAAAAAYAAAAAAAD8/wEA4P8AAAAAAAEAAAAAAAD8/wEA4P8IAAAA+AEAAAAAAAD4/wAA4P8MAAAA/gMAAAAAAADw/wAA4H8EAAAA/wcAAAAAAADw/wAA4H8EAADA/w8AAAAAAADwfwAAwD8EAADg/w8AAAAAAADwHwAAwB8AAADg/x8AAAAAAADwDwAAgB8AAADg/x8AAAAAAAD4BwAAgA8AAADA/x8AAAAAAAD4AwAAAAAAAADA/w8AAAAAAAD4AQAAAAAAAAAAgAdgAAAAAAD4AAAAAAAAAAAAAAAgAAAAAAA8AAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+/* ======================== Core Utilities & DPR Canvas Manager ======================== */
+const $ = id => document.getElementById(id);
+const S = [...document.querySelectorAll('section')];
+const PI = Math.PI, sin = Math.sin, cos = Math.cos;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+const easeIO = x => { x = clamp(x); return x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x+2, 3)/2; };
+const fmt = (v, d = 0) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+const COL = {
+  mint: '#6ef0d6', ice: '#7eb8ff', gold: '#ffbe73', violet: '#c8a8ff',
+  ink: '#edf4fb', dim: '#92a8bf',
+  pMint: '#006c64', pIce: '#1d4ed8', pGold: '#b4491c', pViolet: '#6b3db2',
+  pInk: '#101d2e', pDim: '#536477'
+};
+
+let deckScale = 1, currentDpr = 1;
+let index = 0, t = 0, localT = 0, lastFrame = 0;
+let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let px = 0, py = 0, mx = 0, my = 0, dirty = true;
+const ctxMap = new Map();
+
+function setupCanvas(id) {
+  const c = $(id);
+  if (!c) return null;
+  const w = 1280, h = 720;
+  const d = clamp((window.devicePixelRatio || 1) * deckScale, 1.5, 2.5);
+  let rec = ctxMap.get(id);
+  if (!rec || Math.abs(rec.d - d) > 0.08) {
+    c.width = Math.round(w * d);
+    c.height = Math.round(h * d);
+    const g = c.getContext('2d');
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    rec = { c, g, w, h, d };
+    ctxMap.set(id, rec);
+  }
+  rec.g.clearRect(0, 0, w, h);
+  return rec.g;
+}
+
+function fit() {
+  deckScale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  $('deck').style.transform = 'scale(' + deckScale + ')';
+  dirty = true;
+}
+fit();
+window.addEventListener('resize', fit);
+
+function drawPath(g, pts, color, lw = 1.5, dash = []) {
+  if (pts.length < 2) return;
+  g.save();
+  g.strokeStyle = color;
+  g.lineWidth = lw;
+  if (dash.length) g.setLineDash(dash);
+  g.beginPath();
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+  g.stroke();
+  g.restore();
+}
+function drawDot(g, x, y, r, color) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, y, r, 0, PI * 2);
+  g.fill();
+}
+function drawText(g, str, x, y, color = '#92a8bf', size = 15, align = 'left', weight = 400, family = 'sans') {
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  const fam = family === 'mono' ? '"SF Mono","Consolas","PingFang SC",monospace'
+    : family === 'serif' ? '"Songti SC","STSong","Noto Serif CJK SC",Georgia,serif'
+    : '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+  g.font = weight + ' ' + size + 'px ' + fam;
+  g.fillText(str, x, y);
+}
+function drawGlow(g, x, y, r, rgb, a = 0.36) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, `rgba(${rgb},${a})`);
+  gr.addColorStop(0.32, `rgba(${rgb},${a * 0.25})`);
+  gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr;
+  g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+function makeTabs(id, labels, initIdx, onChange) {
+  const el = $(id);
+  el.innerHTML = labels.map(l => '<button type="button">' + l + '</button>').join('');
+  const go = i => {
+    [...el.children].forEach((b, j) => {
+      b.classList.toggle('sel', j === i);
+      b.setAttribute('aria-pressed', j === i);
+    });
+    localT = t;
+    onChange(i);
+    dirty = true;
+  };
+  [...el.children].forEach((b, i) => { b.onclick = () => go(i); });
+  go(initIdx);
+  return go;
+}
+
+function bindSlider(id, fn) {
+  const el = $(id);
+  el.oninput = () => { fn(+el.value); dirty = true; };
+  el.oninput();
+}
+
+function bindCanvasDrag(id, x0, x1, fn, guardFn) {
+  const c = $(id);
+  let activePid = null;
+  const mapX = e => {
+    const r = c.getBoundingClientRect();
+    const cx = (e.clientX - r.left) / r.width * 1280;
+    const cy = (e.clientY - r.top) / r.height * 720;
+    return { cx, cy, u: clamp((cx - x0) / (x1 - x0)) };
+  };
+  c.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) return;
+    const pt = mapX(e);
+    if (guardFn && !guardFn(pt.cx, pt.cy)) return;
+    activePid = e.pointerId;
+    c.setPointerCapture(activePid);
+    fn(pt.u, pt.cx, pt.cy);
+    dirty = true;
+  });
+  c.addEventListener('pointermove', e => {
+    if (e.pointerId !== activePid) return;
+    const pt = mapX(e);
+    fn(pt.u, pt.cx, pt.cy);
+    dirty = true;
+  });
+  const end = e => { if (e.pointerId === activePid) activePid = null; };
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', end);
+}
+
+/* ======================== Animation Helper ======================== */
+function anim(dur) { return paused ? 1 : ease((t - localT) / dur); }
+
+/* ======================== S1: Pure-Code 3D Interactive Financial Globe ======================== */
+// Decode 144x72 landmass bitmask into unit 3D vectors (y up, x right, z front)
+function ll2vec(latDeg, lonDeg) {
+  const la = latDeg * PI / 180, lo = lonDeg * PI / 180;
+  return [cos(la) * sin(lo), sin(la), cos(la) * cos(lo)];
+}
+const LAND_PTS = (() => {
+  const raw = atob(WORLD_B64);
+  const W = 144, H = 72;
+  const pts = [];
+  for (let r = 0; r < H; r++) {
+    const lat = 90 - (r + 0.5) * 180 / H;
+    for (let c = 0; c < W; c++) {
+      const idx = r * W + c;
+      if ((raw.charCodeAt(idx >> 3) >> (idx & 7)) & 1) {
+        const lon = -180 + (c + 0.5) * 360 / W;
+        const v = ll2vec(lat, lon);
+        pts.push(v[0], v[1], v[2]);
+      }
+    }
+  }
+  return new Float32Array(pts);
+})();
+
+// Background parallax starfield (130 stars)
+const STARS = Array.from({ length: 130 }, (_, i) => {
+  const h = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  const f1 = h - Math.floor(h);
+  const h2 = Math.sin(i * 269.5 + 183.3) * 43758.5453;
+  const f2 = h2 - Math.floor(h2);
+  const h3 = Math.sin(i * 419.2 + 91.1) * 43758.5453;
+  const f3 = h3 - Math.floor(h3);
+  return { x: f1 * 1280, y: f2 * 720, r: 0.6 + f3 * 1.4, a: 0.14 + f3 * 0.42, p: 0.25 + f3 * 0.55 };
+});
+
+// Quaternion math [w, x, y, z]
+const qNorm = q => { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0]/l, q[1]/l, q[2]/l, q[3]/l]; };
+const qMul = (a, b) => [
+  a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3],
+  a[0]*b[1] + a[1]*b[0] + a[2]*b[3] - a[3]*b[2],
+  a[0]*b[2] - a[1]*b[3] + a[2]*b[0] + a[3]*b[1],
+  a[0]*b[3] + a[1]*b[2] - a[2]*b[1] + a[3]*b[0]
+];
+const qAxis = (ax, ay, az, ang) => {
+  const s = sin(ang / 2), l = Math.hypot(ax, ay, az) || 1;
+  return [cos(ang / 2), ax/l*s, ay/l*s, az/l*s];
+};
+const qSlerp = (a, b, u) => {
+  let dot = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3];
+  let c = b;
+  if (dot < 0) { dot = -dot; c = [-b[0], -b[1], -b[2], -b[3]]; }
+  if (dot > 0.9995) return qNorm([a[0]+(c[0]-a[0])*u, a[1]+(c[1]-a[1])*u, a[2]+(c[2]-a[2])*u, a[3]+(c[3]-a[3])*u]);
+  const th = Math.acos(clamp(dot, -1, 1)), s = sin(th);
+  const w1 = sin((1 - u) * th) / s, w2 = sin(u * th) / s;
+  return [a[0]*w1+c[0]*w2, a[1]*w1+c[1]*w2, a[2]*w1+c[2]*w2, a[3]*w1+c[3]*w2];
+};
+function qToMat(q) {
+  const [w, x, y, z] = q;
+  return [
+    1 - 2*(y*y + z*z), 2*(x*y - z*w),     2*(x*z + y*w),
+    2*(x*y + z*w),     1 - 2*(x*x + z*z), 2*(y*z - x*w),
+    2*(x*z - y*w),     2*(y*z + x*w),     1 - 2*(x*x + y*y)
+  ];
+}
+function qFromLatLon(latDeg, lonDeg) {
+  // Orient sphere so (latDeg, lonDeg) faces +Z camera
+  const qLon = qAxis(0, 1, 0, -lonDeg * PI / 180);
+  const qLat = qAxis(1, 0, 0, latDeg * PI / 180);
+  return qNorm(qMul(qLat, qLon));
+}
+
+// Financial Hubs & Great-Circle Currency Arcs
+const HUB_CN = { code: 'CNY', city: '上海 / 北京', lat: 31.23, lon: 121.47, vec: ll2vec(31.23, 121.47), color: '#ffffff' };
+const HUBS = [
+  { code: 'USD', city: '纽约', need: '留学学费 $40,000', markup: '24.9 bp', gap: '¥41,804', lat: 40.71, lon: -74.01, color: COL.mint, focus: [36, -155] },
+  { code: 'EUR', city: '法兰克福', need: '欧洲交换 €6,000', markup: '41.1 bp', gap: '¥10,150', lat: 50.11, lon: 8.68, color: COL.ice, focus: [42, 62] },
+  { code: 'GBP', city: '伦敦', need: '英国暑校 £4,000', markup: '41.8 bp', gap: '¥8,902', lat: 51.51, lon: -0.13, color: COL.gold, focus: [43, 56] },
+  { code: 'JPY', city: '东京', need: '毕业旅行 ¥400,000', markup: '38.0 bp', gap: '¥5,822', lat: 35.68, lon: 139.69, color: COL.violet, focus: [32, 128] }
+];
+HUBS.forEach(h => {
+  h.vec = ll2vec(h.lat, h.lon);
+  // Precompute 48-segment elevated Slerp great-circle arc from Shanghai to Hub
+  const a = HUB_CN.vec, b = h.vec;
+  const dot = clamp(a[0]*b[0] + a[1]*b[1] + a[2]*b[2], -1, 1);
+  const om = Math.acos(dot);
+  const sOm = sin(om) || 1e-6;
+  const lift = om > 1.5 ? 0.24 : om > 0.6 ? 0.16 : 0.08;
+  const arc = new Float32Array(49 * 3);
+  for (let i = 0; i <= 48; i++) {
+    const u = i / 48;
+    const k1 = sin((1 - u) * om) / sOm, k2 = sin(u * om) / sOm;
+    const alt = 1 + lift * 4 * u * (1 - u);
+    arc[i*3]   = (a[0]*k1 + b[0]*k2) * alt;
+    arc[i*3+1] = (a[1]*k1 + b[1]*k2) * alt;
+    arc[i*3+2] = (a[2]*k1 + b[2]*k2) * alt;
+  }
+  h.arc = arc;
+});
+
+// Precompute latitude/longitude graticule polylines
+const GRAT = (() => {
+  const lines = [];
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const pts = [];
+    for (let lon = -180; lon <= 180; lon += 6) pts.push(ll2vec(lat, lon));
+    lines.push(pts);
+  }
+  for (let lon = -180; lon < 180; lon += 30) {
+    const pts = [];
+    for (let lat = -84; lat <= 84; lat += 6) pts.push(ll2vec(lat, lon));
+    lines.push(pts);
+  }
+  return lines;
+})();
+
+const GLOBE = {
+  cx: 878, cy: 344, R: 306,
+  q: qFromLatLon(27, 102), // Shows China, Japan, Europe, UK, Indian Ocean & Pacific rim cleanly
+  targetQ: null,
+  vx: 0, vy: 0,
+  dragging: false, dragPid: null, lastX: 0, lastY: 0,
+  activeHub: -1, hoveredHub: -1,
+  screenHubs: []
+};
+
+// Currency focus buttons on Cover
+const coverHubEl = $('coverHubs');
+coverHubEl.innerHTML = ['全景', ...HUBS.map(h => h.code)].map((lbl, idx) =>
+  `<button type="button" class="${idx===0?'sel':''}">${lbl}</button>`
+).join('');
+[...coverHubEl.children].forEach((btn, idx) => {
+  btn.onclick = () => {
+    [...coverHubEl.children].forEach((b, j) => b.classList.toggle('sel', j === idx));
+    if (idx === 0) {
+      GLOBE.activeHub = -1;
+      GLOBE.targetQ = qFromLatLon(34, 88);
+    } else {
+      GLOBE.activeHub = idx - 1;
+      const f = HUBS[GLOBE.activeHub].focus;
+      GLOBE.targetQ = qFromLatLon(f[0], f[1]);
+    }
+    dirty = true;
+  };
+});
+
+// Pointer drag & hub hover on Globe
+const globeCanvas = $('globeStage');
+globeCanvas.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || index !== 0) return;
+  const r = globeCanvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * 1280;
+  const y = (e.clientY - r.top) / r.height * 720;
+  // Don't hijack tuition micro-trace region
+  if (x >= 56 && x <= 710 && y >= 515 && y <= 630) return;
+  GLOBE.dragging = true;
+  GLOBE.dragPid = e.pointerId;
+  GLOBE.targetQ = null;
+  GLOBE.lastX = x;
+  GLOBE.lastY = y;
+  GLOBE.vx = 0; GLOBE.vy = 0;
+  globeCanvas.setPointerCapture(e.pointerId);
+});
+globeCanvas.addEventListener('pointermove', e => {
+  if (index !== 0) return;
+  const r = globeCanvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * 1280;
+  const y = (e.clientY - r.top) / r.height * 720;
+  if (GLOBE.dragging && e.pointerId === GLOBE.dragPid) {
+    const dx = x - GLOBE.lastX, dy = y - GLOBE.lastY;
+    GLOBE.lastX = x; GLOBE.lastY = y;
+    const qY = qAxis(0, 1, 0, dx * 0.0052);
+    const qX = qAxis(1, 0, 0, dy * 0.0052);
+    GLOBE.q = qNorm(qMul(qMul(qX, qY), GLOBE.q));
+    GLOBE.vx = dx * 0.012;
+    GLOBE.vy = dy * 0.012;
+    dirty = true;
+  } else {
+    // Hit test visible hubs
+    let best = -1, bestD = 30;
+    for (const sh of GLOBE.screenHubs) {
+      if (sh.z > 0.05) {
+        const d = Math.hypot(x - sh.sx, y - sh.sy);
+        if (d < bestD) { bestD = d; best = sh.idx; }
+      }
+    }
+    if (best !== GLOBE.hoveredHub) {
+      GLOBE.hoveredHub = best;
+      globeCanvas.style.cursor = best >= 0 ? 'pointer' : 'grab';
+      dirty = true;
+    }
+  }
+});
+const endGlobeDrag = e => {
+  if (e.pointerId === GLOBE.dragPid) {
+    GLOBE.dragging = false;
+    GLOBE.dragPid = null;
+  }
+};
+globeCanvas.addEventListener('pointerup', endGlobeDrag);
+globeCanvas.addEventListener('pointercancel', endGlobeDrag);
+
+// Tuition curve interactive hit zone on S1
+let coverHover = -1, coverLock = -1;
+const tHit = $('tuitionHit');
+function setCoverDay(e) {
+  const r = tHit.getBoundingClientRect();
+  coverHover = Math.round(clamp((e.clientX - r.left) / r.width) * 59);
+  dirty = true;
+}
+tHit.addEventListener('pointerdown', e => { tHit.setPointerCapture(e.pointerId); setCoverDay(e); });
+tHit.addEventListener('pointermove', setCoverDay);
+tHit.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && coverLock < 0) { coverHover = -1; dirty = true; } });
+tHit.addEventListener('pointerup', e => { setCoverDay(e); if (e.pointerType !== 'mouse') coverLock = coverHover; });
+tHit.addEventListener('blur', () => { coverHover = coverLock = -1; dirty = true; });
+tHit.addEventListener('keydown', e => {
+  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End', 'Escape'].includes(e.key)) return;
+  e.stopPropagation(); e.preventDefault();
+  if (e.key === 'Escape') { tHit.blur(); return; }
+  const curIdx = (coverHover >= 0 ? coverHover : 59);
+  coverLock = coverHover = e.key === 'Home' ? 0 : e.key === 'End' ? 59 : clamp(curIdx + (e.key === 'ArrowRight' ? 1 : -1), 0, 59);
+  dirty = true;
+});
+
+function drawS1(dt) {
+  const g = setupCanvas('globeStage');
+  // Update quaternion smoothly
+  if (!paused && !GLOBE.dragging) {
+    if (GLOBE.targetQ) {
+      GLOBE.q = qSlerp(GLOBE.q, GLOBE.targetQ, 1 - Math.exp(-4.2 * dt));
+      const dot = Math.abs(GLOBE.q[0]*GLOBE.targetQ[0]+GLOBE.q[1]*GLOBE.targetQ[1]+GLOBE.q[2]*GLOBE.targetQ[2]+GLOBE.q[3]*GLOBE.targetQ[3]);
+      if (dot > 0.9996) GLOBE.targetQ = null;
+    } else {
+      if (Math.hypot(GLOBE.vx, GLOBE.vy) > 0.0005) {
+        GLOBE.q = qNorm(qMul(qMul(qAxis(1,0,0, GLOBE.vy*dt*16), qAxis(0,1,0, GLOBE.vx*dt*16)), GLOBE.q));
+        const dec = Math.exp(-3.2 * dt);
+        GLOBE.vx *= dec; GLOBE.vy *= dec;
+      } else {
+        // Gentle orbital rotation when idle
+        GLOBE.q = qNorm(qMul(qAxis(0.12, 1, 0, 0.085 * dt), GLOBE.q));
+      }
+    }
+  }
+
+  // Apply subtle mouse parallax tilt to visual render matrix
+  const qTilt = qMul(qAxis(1, 0, 0, my * 0.16), qAxis(0, 1, 0, mx * 0.22));
+  const qVis = qNorm(qMul(qTilt, GLOBE.q));
+  const M = qToMat(qVis);
+  const cx = GLOBE.cx + mx * 14, cy = GLOBE.cy + my * 10, R = GLOBE.R;
+  const D = R * 4.4;
+  const proj = (x, y, z) => {
+    const rx = M[0]*x + M[1]*y + M[2]*z;
+    const ry = M[3]*x + M[4]*y + M[5]*z;
+    const rz = M[6]*x + M[7]*y + M[8]*z;
+    const k = D / (D - rz * R);
+    return [cx + rx * R * k, cy - ry * R * k, rz, k];
+  };
+
+  // 1. Parallax Starfield
+  g.fillStyle = '#a8c8ea';
+  for (const s of STARS) {
+    const sx = (s.x - mx * 18 * s.p + 1280) % 1280;
+    const sy = (s.y - my * 12 * s.p + 720) % 720;
+    g.globalAlpha = s.a * (0.7 + 0.3 * sin(t * 1.4 + s.x));
+    g.fillRect(sx, sy, s.r, s.r);
+  }
+  g.globalAlpha = 1;
+
+  // 2. Deep atmospheric outer bloom & inclined telemetry ring (back half)
+  drawGlow(g, cx, cy, R * 1.48, '30,115,165', 0.24);
+  drawGlow(g, cx - R*0.35, cy - R*0.25, R * 1.1, '90,232,208', 0.10);
+
+  // Subtle inclined equatorial telemetry orbit
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(-0.24);
+  g.strokeStyle = 'rgba(110,240,214,0.13)';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.ellipse(0, 0, R * 1.24, R * 0.33, 0, PI, PI * 2);
+  g.stroke();
+  g.restore();
+
+  // 3. Back hemisphere graticule
+  g.strokeStyle = 'rgba(126,184,255,0.08)';
+  g.lineWidth = 0.6;
+  for (const line of GRAT) {
+    let pen = false;
+    g.beginPath();
+    for (const v of line) {
+      const [sx, sy, rz] = proj(v[0], v[1], v[2]);
+      if (rz <= 0) {
+        if (!pen) { g.moveTo(sx, sy); pen = true; } else g.lineTo(sx, sy);
+      } else pen = false;
+    }
+    g.stroke();
+  }
+
+  // 4. Translucent dark ocean sphere body
+  const sph = g.createRadialGradient(cx - R*0.32, cy - R*0.3, R*0.1, cx, cy, R);
+  sph.addColorStop(0, 'rgba(18,52,84,0.88)');
+  sph.addColorStop(0.55, 'rgba(7,21,40,0.92)');
+  sph.addColorStop(0.88, 'rgba(4,12,24,0.96)');
+  sph.addColorStop(1, 'rgba(26,95,122,0.75)');
+  g.fillStyle = sph;
+  g.beginPath();
+  g.arc(cx, cy, R, 0, PI * 2);
+  g.fill();
+
+  // 5. Batched Landmass Dot-Matrix (Path2D for 60fps!)
+  const backPath = new Path2D(), frontDim = new Path2D(), frontBright = new Path2D();
+  for (let i = 0; i < LAND_PTS.length; i += 3) {
+    const [sx, sy, rz, k] = proj(LAND_PTS[i], LAND_PTS[i+1], LAND_PTS[i+2]);
+    if (rz < -0.05) {
+      backPath.rect(sx - 0.6, sy - 0.6, 1.2, 1.2);
+    } else if (rz < 0.42) {
+      const rr = 1.15 + rz * 0.8;
+      frontDim.moveTo(sx + rr, sy);
+      frontDim.arc(sx, sy, rr, 0, PI * 2);
+    } else {
+      const rr = (1.5 + rz * 1.1) * k * 0.92;
+      frontBright.moveTo(sx + rr, sy);
+      frontBright.arc(sx, sy, rr, 0, PI * 2);
+    }
+  }
+  g.fillStyle = 'rgba(105,155,205,0.13)'; g.fill(backPath);
+  g.fillStyle = 'rgba(116,188,225,0.46)'; g.fill(frontDim);
+  g.fillStyle = 'rgba(148,236,220,0.82)'; g.fill(frontBright);
+
+  // 6. Front hemisphere graticule
+  g.strokeStyle = 'rgba(126,184,255,0.16)';
+  g.lineWidth = 0.75;
+  for (const line of GRAT) {
+    let pen = false;
+    g.beginPath();
+    for (const v of line) {
+      const [sx, sy, rz] = proj(v[0], v[1], v[2]);
+      if (rz >= 0) {
+        if (!pen) { g.moveTo(sx, sy); pen = true; } else g.lineTo(sx, sy);
+      } else pen = false;
+    }
+    g.stroke();
+  }
+
+  // 7. Fresnel atmosphere rim (double crisp stroke, zero expensive shadowBlur)
+  g.strokeStyle = 'rgba(126,184,255,0.14)'; g.lineWidth = 14;
+  g.beginPath(); g.arc(cx, cy, R + 3, 0, PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(110,240,214,0.42)'; g.lineWidth = 2.2;
+  g.beginPath(); g.arc(cx, cy, R + 0.5, 0, PI * 2); g.stroke();
+
+  // Front half of telemetry orbital ring
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(-0.24);
+  g.strokeStyle = 'rgba(110,240,214,0.22)';
+  g.lineWidth = 1.1;
+  g.beginPath();
+  g.ellipse(0, 0, R * 1.24, R * 0.33, 0, 0, PI);
+  g.stroke();
+  g.restore();
+
+  // 8. Great-Circle Currency Flow Arcs & Animated Light Packets
+  const focusIdx = GLOBE.hoveredHub >= 0 ? GLOBE.hoveredHub : GLOBE.activeHub;
+  GLOBE.screenHubs = [];
+
+  // Origin beacon: Shanghai/Beijing
+  const [cnX, cnY, cnZ] = proj(HUB_CN.vec[0], HUB_CN.vec[1], HUB_CN.vec[2]);
+  if (cnZ > -0.1) {
+    const aCN = clamp((cnZ + 0.1) / 0.35);
+    const pulse = (t * 0.55) % 1;
+    g.strokeStyle = `rgba(255,255,255,${(1 - pulse) * 0.55 * aCN})`;
+    g.lineWidth = 1.5;
+    g.beginPath(); g.arc(cnX, cnY, 5 + pulse * 18, 0, PI * 2); g.stroke();
+    drawDot(g, cnX, cnY, 4.5, `rgba(255,255,255,${aCN})`);
+    if (cnZ > 0.15) drawText(g, 'CNY · 上海', cnX + 10, cnY + 2, `rgba(255,255,255,${aCN * 0.9})`, 12, 'left', 600, 'mono');
+  }
+
+  HUBS.forEach((h, idx) => {
+    const isHi = focusIdx === idx;
+    const dimK = focusIdx >= 0 && !isHi ? 0.24 : 1;
+    // Draw arc segmented by front/back visibility
+    for (let i = 0; i < 48; i++) {
+      const p1 = proj(h.arc[i*3], h.arc[i*3+1], h.arc[i*3+2]);
+      const p2 = proj(h.arc[(i+1)*3], h.arc[(i+1)*3+1], h.arc[(i+1)*3+2]);
+      const midZ = (p1[2] + p2[2]) * 0.5;
+      g.strokeStyle = h.color;
+      g.globalAlpha = (midZ > 0 ? (isHi ? 0.92 : 0.62) : 0.11) * dimK;
+      g.lineWidth = midZ > 0 ? (isHi ? 2.6 : 1.5) : 0.7;
+      g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.stroke();
+    }
+    g.globalAlpha = 1;
+
+    // Traveling photon packet along arc
+    const uHead = (t * 0.28 + idx * 0.23) % 1;
+    const seg = Math.min(47, Math.floor(uHead * 48));
+    const hp = proj(h.arc[seg*3], h.arc[seg*3+1], h.arc[seg*3+2]);
+    if (hp[2] > -0.05) {
+      drawGlow(g, hp[0], hp[1], isHi ? 18 : 11, '150,248,230', 0.55 * dimK);
+      drawDot(g, hp[0], hp[1], isHi ? 3.5 : 2.4, '#ffffff');
+    }
+
+    // Destination hub beacon & hairline callout
+    const [hx, hy, hz] = proj(h.vec[0], h.vec[1], h.vec[2]);
+    GLOBE.screenHubs.push({ idx, sx: hx, sy: hy, z: hz });
+    if (hz > -0.05) {
+      const ah = clamp((hz + 0.05) / 0.3) * dimK;
+      const pulse = (t * 0.42 + idx * 0.25) % 1;
+      g.strokeStyle = h.color;
+      g.globalAlpha = (1 - pulse) * 0.5 * ah;
+      g.lineWidth = 1.4;
+      g.beginPath(); g.arc(hx, hy, 4 + pulse * (isHi ? 22 : 14), 0, PI * 2); g.stroke();
+      g.globalAlpha = ah;
+      drawDot(g, hx, hy, isHi ? 5.5 : 4, h.color);
+      // Clean floating label (zero box, anti-collision offset for EUR vs GBP)
+      const dir = hx > cx ? 1 : -1;
+      const yBias = h.code === 'GBP' ? -24 : h.code === 'EUR' ? 16 : -10;
+      const lx = hx + dir * 16, ly = hy + yBias;
+      drawPath(g, [[hx, hy], [lx, ly], [lx + dir * 18, ly]], h.color, 1);
+      const tx = lx + dir * 24;
+      drawText(g, `${h.code} · ${h.city}`, tx, ly - (isHi ? 7 : 0), h.color, isHi ? 14 : 12, dir > 0 ? 'left' : 'right', 700, 'mono');
+      if (isHi) {
+        drawText(g, `${h.need} · 加点 ${h.markup}`, tx, ly + 11, '#dbe9f6', 12, dir > 0 ? 'left' : 'right', 400);
+      }
+      g.globalAlpha = 1;
+    }
+  });
+
+  // 9. Frameless Lower-Horizon Tuition Cost Micro-Trace (hugs lower-left negative space cleanly)
+  const iDay = coverHover >= 0 ? coverHover : (paused ? 59 : Math.min(59, Math.floor(t * 7.5)));
+  const x0 = 58, x1 = 696, yBot = 602, yTop = 532;
+  const pts = TUITION.map(([d, v], idx) => [
+    x0 + idx / 59 * (x1 - x0),
+    yBot - (v - 687) / 43 * (yBot - yTop)
+  ]);
+
+  // Soft curtain fill under trace
+  const grd = g.createLinearGradient(0, yTop, 0, yBot);
+  grd.addColorStop(0, 'rgba(110,240,214,0.20)');
+  grd.addColorStop(1, 'rgba(110,240,214,0)');
+  g.fillStyle = grd;
+  g.beginPath();
+  g.moveTo(pts[0][0], yBot);
+  pts.forEach(([px0, py0]) => g.lineTo(px0, py0));
+  g.lineTo(pts[59][0], yBot);
+  g.closePath();
+  g.fill();
+
+  drawPath(g, pts, 'rgba(110,240,214,0.30)', 1.3);
+  drawPath(g, pts.slice(0, iDay + 1), COL.mint, 2.4);
+
+  const [bx, by] = pts[iDay];
+  const [dateStr, rate100] = TUITION[iDay];
+  drawPath(g, [[bx, by], [bx, yBot + 4]], 'rgba(110,240,214,0.55)', 1, [3, 3]);
+  drawGlow(g, bx, by, 24, '110,240,214', 0.45);
+  drawDot(g, bx, by, 5.2, '#ffffff');
+  drawDot(g, bx, by, 3, COL.mint);
+
+  // Floating tabular readout attached near trace — NO rectangular bar!
+  const alignRight = bx > 460;
+  const rx = clamp(bx + (alignRight ? -16 : 16), 62, 686);
+  const al = alignRight ? 'right' : 'left';
+  drawText(g, `¥${fmt(rate100 * 400)}`, rx, yTop - 16, COL.mint, 26, al, 700, 'mono');
+  drawText(g, `${dateStr.replaceAll('-', '/')}  ·  1 USD = ${(rate100/100).toFixed(4)} CNY  ·  第 ${iDay+1}/60 日`, rx, yTop + 6, '#b7cde0', 13, al, 400, 'mono');
+  tHit.setAttribute('aria-valuenow', iDay + 1);
+  tHit.setAttribute('aria-valuetext', `${dateStr}，¥${fmt(rate100 * 400)}`);
+}
+
+/* ======================== S2: 同心极差刻度环 + 流动汇率河 ======================== */
+const DEMAND = [
+  { code: 'USD', name: '美元', scene: '海外留学学费', amt: '$40,000', win: '提前 60 报价日', gap: 41804, amp: 14.90, color: COL.pMint },
+  { code: 'EUR', name: '欧元', scene: '欧洲交换生活费', amt: '€6,000', win: '提前 60 报价日', gap: 10150, amp: 21.85, color: COL.pIce },
+  { code: 'GBP', name: '英镑', scene: '英国暑校留位费', amt: '£4,000', win: '提前 45 报价日', gap: 8902, amp: 24.60, color: COL.pGold },
+  { code: 'JPY', name: '日元', scene: '日本毕业旅行', amt: '¥400,000', win: '提前 30 报价日', gap: 5822, amp: 30.30, color: COL.pViolet }
+];
+let s2Idx = 0, s2PrevGap = 0;
+
+const currList = $('currList');
+currList.innerHTML = DEMAND.map((d, i) =>
+  `<button type="button" class="${i===0?'sel':''}"><b>${d.code}</b><span>${d.scene} · ${d.amt}</span><em>${d.amp.toFixed(2)}%</em></button>`
+).join('');
+[...currList.children].forEach((b, i) => {
+  b.onclick = () => {
+    s2PrevGap = DEMAND[s2Idx].gap;
+    s2Idx = i;
+    localT = t;
+    [...currList.children].forEach((el, j) => el.classList.toggle('sel', j === i));
+    dirty = true;
+  };
+});
+
+function drawS2() {
+  const g = setupCanvas('dialStage');
+  const k = anim(0.85);
+  const cx = 870, cy = 342;
+  const startA = PI * 0.78, sweepMax = PI * 1.48; // 266° open radial dial
+  const maxAmp = 35;
+
+  // Radial scale tick marks along outer rim
+  const outerR = 258;
+  for (let pct = 0; pct <= 35; pct += 5) {
+    const a = startA + (pct / maxAmp) * sweepMax;
+    const x1 = cx + cos(a) * (outerR + 8), y1 = cy + sin(a) * (outerR + 8);
+    const x2 = cx + cos(a) * (outerR + 18), y2 = cy + sin(a) * (outerR + 18);
+    drawPath(g, [[x1, y1], [x2, y2]], 'rgba(16,29,46,0.22)', 1);
+    const tx = cx + cos(a) * (outerR + 34), ty = cy + sin(a) * (outerR + 34);
+    drawText(g, pct + '%', tx, ty, '#66788a', 12, 'center', 500, 'mono');
+  }
+
+  // Concentric 4-currency open arcs (shared angular ruler!)
+  DEMAND.forEach((d, i) => {
+    const r = 242 - i * 32;
+    const isSel = i === s2Idx;
+    // Faint full track
+    g.strokeStyle = 'rgba(16,29,46,0.08)';
+    g.lineWidth = isSel ? 16 : 9;
+    g.beginPath(); g.arc(cx, cy, r, startA, startA + sweepMax); g.stroke();
+
+    // Animated active arc
+    const endA = startA + (d.amp / maxAmp) * sweepMax * (isSel ? k : 1);
+    g.strokeStyle = d.color;
+    g.globalAlpha = isSel ? 0.95 : 0.34;
+    g.lineWidth = isSel ? 16 : 9;
+    g.beginPath(); g.arc(cx, cy, r, startA, endA); g.stroke();
+    g.globalAlpha = 1;
+
+    // Endpoint dot & code
+    const ex = cx + cos(endA) * r, ey = cy + sin(endA) * r;
+    drawDot(g, ex, ey, isSel ? 6 : 3.5, d.color);
+    const sx = cx + cos(startA) * r, sy = cy + sin(startA) * r;
+    drawText(g, d.code, sx - 12, sy + 14, isSel ? d.color : '#68798b', isSel ? 14 : 12, 'right', isSel ? 700 : 500, 'mono');
+  });
+
+  // Subtle normalized 5-year price ribbon curve tucked inside lower arc opening
+  const dSel = DEMAND[s2Idx];
+  const ser = DATA.fx[dSel.code];
+  const vals = ser.map(p => p[1]);
+  const vMin = Math.min(...vals), vMax = Math.max(...vals);
+  const riverPts = ser.map((p, idx) => [
+    cx - 110 + idx / (ser.length - 1) * 220,
+    cy + 150 - (p[1] - vMin) / (vMax - vMin || 1) * 44
+  ]);
+  drawPath(g, riverPts, dSel.color, 2);
+  // Highlight min & max dots on mini river
+  const minI = vals.indexOf(vMin), maxI = vals.indexOf(vMax);
+  drawDot(g, riverPts[minI][0], riverPts[minI][1], 4.5, COL.pMint);
+  drawDot(g, riverPts[maxI][0], riverPts[maxI][1], 4.5, COL.pGold);
+  drawText(g, '五年走势极值点', cx, cy + 168, '#66788a', 12, 'center', 500);
+
+  // Center Aperture: Giant Animated RMB Gap!
+  const valGap = s2PrevGap + (dSel.gap - s2PrevGap) * k;
+  drawText(g, `${dSel.scene} · ${dSel.amt}`, cx, cy - 58, '#536477', 16, 'center', 500);
+  drawText(g, '¥' + fmt(valGap), cx, cy - 8, dSel.color, 72, 'center', 700, 'sans');
+  drawText(g, `五年最高与最低购汇成本差（相对均价 ${dSel.amp.toFixed(2)}%）`, cx, cy + 44, '#536477', 14, 'center', 400);
+  drawText(g, dSel.win, cx, cy + 72, dSel.color, 15, 'center', 650);
+}
+
+/* ======================== S3: 对角汇流瀑布 (Anti-Leakage Stream) ======================== */
+let s3Fold = 3;
+makeTabs('fold', ['2023 验证', '2024 验证', '2025 验证', '2026 独立测试'], 3, i => {
+  s3Fold = i;
+  $('trainInfo').textContent = `扩展训练集：${i ? '2022–' + (2022 + i) : '2022'} 年（末尾隔离 5 日） → 样本外评估：${2023 + i} 年`;
+});
+
+function drawS3() {
+  const g = setupCanvas('flowStage');
+  // Diagonal main confluence axis from (75,455) to (1195,185)
+  const A = [78, 455], B = [1192, 185];
+  const lerpPt = u => [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u];
+
+  // Three staggered data tributaries entering the diagonal stream (ZERO 3-column grid, well above fold bar!)
+  const sources = [
+    { name: '中行外汇牌价', count: '5,611', unit: '四币种分析面板（行）', color: COL.mint, from: [74, 224], joinU: 0.24, lag: '当期执行价' },
+    { name: '中美国债收益率', count: '1,387', unit: '2Y / 10Y 利差原始记录', color: COL.ice, from: [92, 336], joinU: 0.34, lag: '严格滞后 ≤ t−1' },
+    { name: '欧洲央行参考价', count: '7,157', unit: '跨市场交叉校验原始记录', color: COL.gold, from: [336, 424], joinU: 0.46, lag: '严格滞后 ≤ t−1' }
+  ];
+
+  // Main diagonal backbone (split by a carved 5-day Purge Gap!)
+  const p0 = lerpPt(0.08), pT = lerpPt(0.62), pGapL = lerpPt(0.70), pGapR = lerpPt(0.78), pExec = lerpPt(0.94);
+  drawPath(g, [p0, pT], 'rgba(126,184,255,0.32)', 2.4);
+  drawPath(g, [pT, pGapL], 'rgba(110,240,214,0.55)', 2.8);
+  // Carved 5-day Purge Gap
+  drawPath(g, [pGapL, pGapR], 'rgba(255,190,115,0.85)', 2, [5, 5]);
+  drawPath(g, [pGapR, pExec], 'rgba(255,190,115,0.65)', 2.8);
+
+  // Draw 3 smooth Bezier tributaries
+  sources.forEach((s, idx) => {
+    const jp = lerpPt(s.joinU);
+    g.strokeStyle = s.color;
+    g.globalAlpha = 0.42;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(s.from[0], s.from[1]);
+    g.bezierCurveTo(s.from[0] + 110, s.from[1], jp[0] - 80, jp[1] + 22, jp[0], jp[1]);
+    g.stroke();
+    g.globalAlpha = 1;
+
+    // Animated pulse bead along tributary
+    const u = ((t * 0.38 + idx * 0.31) % 1);
+    const bx = Math.pow(1-u,3)*s.from[0] + 3*Math.pow(1-u,2)*u*(s.from[0]+110) + 3*(1-u)*u*u*(jp[0]-80) + u*u*u*jp[0];
+    const by = Math.pow(1-u,3)*s.from[1] + 3*Math.pow(1-u,2)*u*s.from[1] + 3*(1-u)*u*u*(jp[1]+22) + u*u*u*jp[1];
+    drawGlow(g, bx, by, 14, idx===0?'110,240,214':idx===1?'126,184,255':'255,190,115', 0.55);
+    drawDot(g, bx, by, 3.2, '#ffffff');
+
+    // Floating editorial label at source origin
+    drawDot(g, s.from[0], s.from[1], 4.5, s.color);
+    drawText(g, s.count, s.from[0] + 14, s.from[1] - 22, s.color, 38, 'left', 700, 'sans');
+    drawText(g, s.name + '  ·  ' + s.lag, s.from[0] + 14, s.from[1] + 10, '#edf4fb', 15, 'left', 600);
+    drawText(g, s.unit, s.from[0] + 14, s.from[1] + 31, '#8ea5bd', 13, 'left', 400);
+  });
+
+  // Mainstream pulse packets
+  for (let i = 0; i < 6; i++) {
+    const u = (0.14 + ((t * 0.22 + i / 6) % 0.80));
+    if (u > 0.70 && u < 0.78) continue; // Physically vanish inside Purge Gap!
+    const [px0, py0] = lerpPt(u);
+    drawDot(g, px0, py0, 3, u < 0.62 ? COL.ice : u < 0.70 ? COL.mint : COL.gold);
+  }
+
+  // Milestone Nodes along the diagonal
+  const nodes = [
+    { p: pT, color: COL.mint, title: '决策日 t 收盘', desc: '仅用 t 日中行价与 ≤ t−1 外源数据\n输出次日风险预警信号' },
+    { p: [(pGapL[0]+pGapR[0])/2, (pGapL[1]+pGapR[1])/2], color: COL.gold, title: '5 日隔离缝', desc: '训练末段强制剔除 5 报价日\n防止未来涨幅标签泄露', gap: true },
+    { p: pExec, color: COL.gold, title: 't + 1 报价日成交', desc: '按次日中行现汇卖出价执行\n零前视、不重复计点差' }
+  ];
+  nodes.forEach((nd, i) => {
+    const [nx, ny] = nd.p;
+    if (nd.gap) {
+      g.strokeStyle = 'rgba(255,190,115,0.48)'; g.lineWidth = 1.3;
+      g.beginPath(); g.arc(nx, ny, 24, 0, PI * 2); g.stroke();
+      drawText(g, '−5d', nx, ny, COL.gold, 14, 'center', 700, 'mono');
+      drawText(g, nd.title, nx, ny + 44, COL.gold, 17, 'center', 700);
+      nd.desc.split('\n').forEach((ln, li) => drawText(g, ln, nx, ny + 68 + li * 20, '#9db2c8', 13, 'center'));
+    } else if (i === 0) {
+      drawGlow(g, nx, ny, 26, '110,240,214', 0.45);
+      drawDot(g, nx, ny, 6.5, nd.color);
+      drawText(g, nd.title, nx, ny - 74, nd.color, 20, 'center', 700);
+      nd.desc.split('\n').forEach((ln, li) => drawText(g, ln, nx, ny - 46 + li * 20, '#d3e2f0', 14, 'center'));
+    } else {
+      drawGlow(g, nx, ny, 26, '255,190,115', 0.45);
+      drawDot(g, nx, ny, 6.5, nd.color);
+      drawText(g, nd.title, 1220, ny + 38, nd.color, 20, 'right', 700);
+      nd.desc.split('\n').forEach((ln, li) => drawText(g, ln, 1220, ny + 66 + li * 20, '#d3e2f0', 14, 'right'));
+    }
+  });
+
+  // Visual expanding-window fold timeline bar at y = 514
+  const yrs = [2022, 2023, 2024, 2025, 2026];
+  const bx0 = 56, bw = 1168, by = 514;
+  const segW = bw / 5;
+  yrs.forEach((yr, yi) => {
+    const xL = bx0 + yi * segW;
+    const isTrain = yi <= s3Fold;
+    const isEval = yi === s3Fold + 1;
+    const col = isTrain ? COL.ice : isEval ? COL.mint : 'rgba(255,255,255,0.12)';
+    drawPath(g, [[xL + 2, by], [xL + segW - 6, by]], col, isTrain || isEval ? 5 : 2);
+    drawText(g, yr + (isTrain ? ' 训练' : isEval ? (yr===2026?' 独立测试':' 验证') : ''), xL + segW / 2, by - 16,
+      isTrain ? COL.ice : isEval ? COL.mint : '#5e738a', 13, 'center', isEval ? 700 : 500, 'mono');
+  });
+}
+
+/* ======================== S4: 全出血通幅行情长河 ======================== */
+const CUR = ['USD', 'EUR', 'GBP', 'JPY'];
+const CUR_CN = ['美元', '欧元', '英镑', '日元'];
+const CUR_COL = [COL.mint, COL.ice, COL.gold, COL.violet];
+const MARKUPS = ['24.9', '41.1', '41.8', '38.0'];
+const FX_DATES = [...new Set(Object.values(DATA.fx).flat().map(x => x[0]))].sort();
+const FX_T0 = Date.parse(FX_DATES[0]), FX_SPAN = Date.parse(FX_DATES.at(-1)) - FX_T0;
+let fxPos = 1, fxRun = true, fxVis = [1, 1, 1, 1];
+
+$('fxRange').max = FX_DATES.length - 1;
+$('fxPills').innerHTML = CUR.map((c, i) =>
+  `<button type="button" data-i="${i}" style="text-align:right;min-height:44px">
+    <div style="display:flex;align-items:baseline;gap:8px;justify-content:flex-end">
+      <span style="width:9px;height:9px;border-radius:50%;background:${CUR_COL[i]};display:inline-block"></span>
+      <b style="color:${CUR_COL[i]};font:700 16px/1 var(--mono)">${c}</b>
+      <span class="idx-v num" style="font-size:17px;font-weight:700;min-width:48px">—</span>
+    </div>
+    <div style="font:12px/1.2 var(--mono);color:var(--dim);margin-top:3px">加点 ${MARKUPS[i]} bp</div>
+  </button>`
+).join('');
+[...$('fxPills').children].forEach((b, i) => {
+  b.onclick = () => {
+    if (fxVis.reduce((a, x) => a + x, 0) === 1 && fxVis[i]) fxVis.fill(1);
+    else fxVis[i] = 1 - fxVis[i];
+    dirty = true;
+  };
+});
+$('fxPlay').onclick = () => {
+  if (paused && fxRun) { paused = false; dirty = true; return; }
+  if (fxPos >= 1) { fxPos = 0; fxRun = true; } else fxRun = !fxRun;
+  paused = false; dirty = true;
+};
+bindSlider('fxRange', v => { fxPos = v / (FX_DATES.length - 1); fxRun = false; });
+bindCanvasDrag('fxStage', 76, 1216, u => {
+  fxRun = false;
+  const target = FX_T0 + FX_SPAN * u;
+  const idx = FX_DATES.findIndex(d => Date.parse(d) >= target);
+  fxPos = idx < 0 ? 1 : idx / (FX_DATES.length - 1);
+}, (_, y) => y >= 150 && y <= 520);
+
+function drawS4() {
+  const g = setupCanvas('fxStage');
+  const xL = 76, xR = 1216, yT = 198, yB = 504;
+  const toX = d => xL + (Date.parse(d) - FX_T0) / FX_SPAN * (xR - xL);
+  const toY = v => yB - (v - 70) / 50 * (yB - yT);
+  const idx = Math.round(fxPos * (FX_DATES.length - 1));
+  const curDate = FX_DATES[idx];
+  const cx = toX(curDate);
+
+  $('fxRange').value = idx;
+  $('fxDate').textContent = curDate;
+  $('fxPlay').textContent = fxRun && !paused ? '暂停' : fxPos >= 1 ? '重播' : '播放';
+
+  // 2026 holdout zone gentle luminous wash
+  const x26 = toX('2026-01-01');
+  const wash = g.createLinearGradient(x26, 0, xR, 0);
+  wash.addColorStop(0, 'rgba(126,184,255,0.11)');
+  wash.addColorStop(1, 'rgba(110,240,214,0.04)');
+  g.fillStyle = wash;
+  g.fillRect(x26, yT, xR - x26, yB - yT);
+  drawText(g, '2026 独立测试期', x26 + 12, yT + 16, 'rgba(126,184,255,0.75)', 13, 'left', 600, 'mono');
+
+  // Open hairlines
+  for (let v = 70; v <= 120; v += 10) {
+    const yy = toY(v);
+    drawPath(g, [[xL, yy], [xR, yy]], v === 100 ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.07)', 1, v === 100 ? [5, 5] : []);
+    drawText(g, v, xL - 12, yy, v === 100 ? '#d8e6f5' : '#6f859d', 13, 'right', v === 100 ? 600 : 400, 'mono');
+  }
+  for (let yr = 2022; yr <= 2026; yr++) {
+    const xx = toX(yr + '-01-01');
+    drawText(g, yr, xx, yB + 22, '#8299b1', 14, 'center', 500, 'mono');
+  }
+
+  // Vertical time hairline
+  drawPath(g, [[cx, yT], [cx, yB]], 'rgba(237,244,251,0.45)', 1, [3, 4]);
+
+  // Draw curves + anti-collision inline river-tip labels
+  const tips = [];
+  CUR.forEach((c, i) => {
+    const pill = $('fxPills').children[i];
+    pill.style.opacity = fxVis[i] ? 1 : 0.3;
+    const rawPts = DATA.fx[c].filter(p => p[0] <= curDate);
+    pill.querySelector('.idx-v').textContent = rawPts.length ? rawPts.at(-1)[1].toFixed(1) : '—';
+    if (!fxVis[i] || !rawPts.length) return;
+    const pts = rawPts.map(([d, v]) => [toX(d), toY(v)]);
+    drawPath(g, pts, CUR_COL[i], i === 0 ? 2.6 : 2.1);
+    const tip = pts.at(-1);
+    drawGlow(g, tip[0], tip[1], 14, i===0?'110,240,214':i===1?'126,184,255':i===2?'255,190,115':'200,168,255', 0.42);
+    drawDot(g, tip[0], tip[1], 4.5, CUR_COL[i]);
+    tips.push({ x: tip[0], y: tip[1], txt: `${c} ${rawPts.at(-1)[1].toFixed(1)}`, col: CUR_COL[i] });
+  });
+  tips.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < tips.length; i++) {
+    if (tips[i].y - tips[i - 1].y < 18) tips[i].y = tips[i - 1].y + 18;
+  }
+  tips.forEach(tp => {
+    const al = tp.x > xR - 90 ? 'right' : 'left';
+    const dx = tp.x > xR - 90 ? -12 : 12;
+    drawText(g, tp.txt, tp.x + dx, tp.y, tp.col, 13, al, 700, 'mono');
+  });
+}
+
+/* ======================== S5: 有机粒子星云 (Phyllotaxis Nebula) ======================== */
+const STATES = [
+  { name: '低波平稳期', rate: 12.73, ratio: '1.00×', cnt: 97, desc: '基准对照状态：汇率波幅收窄，但样本占比最大，累计出现 97 次急涨。', pos: [995, 168] },
+  { name: '温和波动期', rate: 45.79, ratio: '3.60×', cnt: 87, desc: '条件急涨率高达 45.79%，为低波平稳期的 3.60 倍，是核心高危区间。', pos: [1040, 326] },
+  { name: '高波剧震期', rate: 24.49, ratio: '1.92×', cnt: 36, desc: '双向剧震阶段，条件急涨率显著回落至温和波动期的一半左右。', pos: [995, 484] }
+];
+let s5State = 1, s5Old = 0;
+
+// Precompute 1,000 golden-angle spiral nebula coordinates
+const NEBULA = Array.from({ length: 1000 }, (_, i) => {
+  const ga = i * 2.399963229728653; // golden angle
+  const rad = Math.sqrt((i + 0.5) / 1000) * 212;
+  return { x: cos(ga) * rad, y: sin(ga) * rad, r: rad, a: ga };
+});
+
+const stateOrbEl = $('stateOrbs');
+stateOrbEl.innerHTML = STATES.map((st, i) =>
+  `<button type="button" class="orb-btn pe-auto ${i===1?'sel':''}" style="left:${st.pos[0]}px;top:${st.pos[1]}px;width:225px">
+    <span style="font-size:15px">${st.name}</span>
+    <b>${st.rate.toFixed(2)}%</b>
+    <small>训练期实际急涨 ${st.cnt} 次</small>
+  </button>`
+).join('');
+[...stateOrbEl.children].forEach((b, i) => {
+  b.onclick = () => {
+    s5Old = s5State; s5State = i; localT = t;
+    [...stateOrbEl.children].forEach((el, j) => el.classList.toggle('sel', j === i));
+    $('s5Ratio').textContent = STATES[i].ratio;
+    $('s5Desc').textContent = STATES[i].desc;
+    dirty = true;
+  };
+});
+$('s5Desc').textContent = STATES[1].desc;
+
+function drawS5() {
+  const g = setupCanvas('nebulaStage');
+  const cx = 716, cy = 352;
+  const k = anim(1.1);
+  const nCur = Math.round(STATES[s5State].rate * 10);
+  const nOld = Math.round(STATES[s5Old].rate * 10);
+
+  // Delicate outer orbital arc linking the 3 state nodes
+  g.strokeStyle = 'rgba(16,29,46,0.13)';
+  g.lineWidth = 1.2;
+  g.beginPath(); g.arc(cx, cy, 248, -0.58, 0.58); g.stroke();
+  g.beginPath(); g.arc(cx, cy, 218, 0, PI * 2); g.strokeStyle = 'rgba(0,108,100,0.08)'; g.stroke();
+
+  // Connector hairline from nebula to selected orbital state
+  const selPos = STATES[s5State].pos;
+  drawPath(g, [[cx + 218, selPos[1] + 34], [selPos[0] - 8, selPos[1] + 34]], COL.pMint, 1.5);
+  drawDot(g, cx + 218, selPos[1] + 34, 4, COL.pMint);
+
+  // 1,000 organic golden-angle particles (inner core lights up smoothly!)
+  for (let i = 0; i < 1000; i++) {
+    const pt = NEBULA[i];
+    const p = ease(clamp((k - (i / 1000) * 0.25) / 0.75));
+    const a = (i < nOld ? 1 : 0) * (1 - p) + (i < nCur ? 1 : 0) * p;
+    const swirl = (1 - p) * p * 18;
+    const px0 = cx + pt.x + cos(pt.a + 1.5) * swirl;
+    const py0 = cy + pt.y + sin(pt.a + 1.5) * swirl;
+    const rr = 2.6 + a * 1.9;
+    const rC = Math.round(186 - 186 * a);
+    const gC = Math.round(194 - 86 * a);
+    const bC = Math.round(198 - 98 * a);
+    drawDot(g, px0, py0, rr, `rgb(${rC},${gC},${bC})`);
+  }
+  drawText(g, `每 1,000 次观测约 ${nCur} 次急涨`, cx, cy + 244, COL.pMint, 17, 'center', 700);
+}
+
+/* ======================== S6: 全幅消融阶梯光谱 ======================== */
+const ABL = [
+  { name: '美元 USD', vals: [0.0374, 0.0584, 0.1018, 0.1185], lift: '3.17×', ev: 11, note: '2026 测试期仅 11 个急涨日，正例偏少，增益具不确定性。', col: COL.pMint },
+  { name: '欧元 EUR', vals: [0.0748, 0.1005, 0.1098, 0.1128], lift: '1.51×', ev: 22, note: '聚类与宏观特征接力抬升，F3 召回率达 63.6%。', col: COL.pIce },
+  { name: '英镑 GBP', vals: [0.0782, 0.0866, 0.0803, 0.0849], lift: '1.09×', ev: 23, note: 'F1 取得三层中最高 PR-AUC，附加特征改善有限。', col: COL.pGold },
+  { name: '日元 JPY', vals: [0.1054, 0.0992, 0.1035, 0.0991], lift: '0.94×', ev: 31, note: 'F3 仍低于先验基线，线性模型对央行干预主导行情失效。', col: COL.pViolet }
+];
+let s6Idx = 0;
+makeTabs('ablTabs', ABL.map(a => a.name), 0, i => {
+  s6Idx = i;
+  const d = ABL[i];
+  $('s6Lift').textContent = d.lift;
+  $('s6Lift').style.color = d.col;
+  $('s6Sub').textContent = `${d.name} · F3 相对先验基线倍数`;
+  $('s6Events').textContent = d.note;
+});
+
+function drawS6() {
+  const g = setupCanvas('ablationStage');
+  const d = ABL[s6Idx];
+  const k = anim(0.95);
+  const xL = 110, xR = 1170, yT = 278, yB = 532;
+  const toY = v => yB - (v / 0.135) * (yB - yT);
+
+  // Horizontal open reference scale
+  [0, 0.03, 0.06, 0.09, 0.12].forEach(v => {
+    const yy = toY(v);
+    drawPath(g, [[xL - 10, yy], [xR, yy]], 'rgba(16,29,46,0.10)', 1);
+    drawText(g, v.toFixed(2), xL - 22, yy, '#637588', 13, 'right', 500, 'mono');
+  });
+
+  // Prior baseline dashed hairline across full width
+  const yBase = toY(d.vals[0]);
+  drawPath(g, [[xL, yBase], [xR, yBase]], 'rgba(16,29,46,0.32)', 1.2, [6, 6]);
+  drawText(g, '先验基线 ' + d.vals[0].toFixed(4), xR, yBase - 14, '#5e7083', 13, 'right', 500, 'mono');
+
+  const stageNames = ['先验基线', 'F1 · 汇率自身', 'F2 · + 市场状态', 'F3 · + 滞后宏观'];
+  const pts = d.vals.map((v, i) => {
+    const u = ease(clamp(k * 1.35 - i * 0.12));
+    const curV = d.vals[0] + (v - d.vals[0]) * u;
+    return [xL + i / 3 * (xR - xL - 60), toY(curV), v];
+  });
+
+  // Translucent elevation curtain
+  const gr = g.createLinearGradient(0, yT, 0, yB);
+  gr.addColorStop(0, d.col + '33');
+  gr.addColorStop(1, d.col + '03');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.moveTo(pts[0][0], yB);
+  pts.forEach(([x, y]) => g.lineTo(x, y));
+  g.lineTo(pts[3][0], yB);
+  g.closePath();
+  g.fill();
+
+  drawPath(g, pts.map(p => [p[0], p[1]]), d.col, 3.2);
+  pts.forEach(([x, y, rawV], i) => {
+    drawPath(g, [[x, y], [x, yB]], 'rgba(16,29,46,0.12)', 1, [3, 4]);
+    drawDot(g, x, y, i === 3 ? 10 : 7, i === 3 ? d.col : '#ffffff');
+    g.strokeStyle = d.col; g.lineWidth = 2.6;
+    g.beginPath(); g.arc(x, y, i === 3 ? 10 : 7, 0, PI * 2); g.stroke();
+    drawText(g, rawV.toFixed(4), x, y - 24, '#101d2e', 20, 'center', 700, 'mono');
+    drawText(g, stageNames[i], x, yB + 26, i === 3 ? d.col : '#4d5e70', 15, 'center', i === 3 ? 700 : 500);
+  });
+}
+
+/* ======================== S7: 概率映射桥 (Bayesian Prior Arch) ======================== */
+let s7Raw = 0.50;
+const bayes20 = p => p / (4 - 3 * p);
+bindSlider('raw', v => { s7Raw = v / 100; });
+bindCanvasDrag('calStage', 88, 1188, u => { s7Raw = Math.round(u * 100) / 100; }, (_, y) => y >= 170 && y <= 525);
+
+function drawS7() {
+  const g = setupCanvas('calStage');
+  const xL = 88, xR = 1188, yT = 186, yB = 510;
+  const toX = v => xL + v * (xR - xL);
+  const toY = v => yB - v * (yB - yT);
+  const post = bayes20(s7Raw);
+
+  $('raw').value = Math.round(s7Raw * 100);
+  $('rawN').textContent = fmt(s7Raw * 100) + '%';
+
+  // Subtle open grid
+  for (let i = 0; i <= 4; i++) {
+    const u = i / 4;
+    drawPath(g, [[xL, toY(u)], [xR, toY(u)]], 'rgba(255,255,255,0.08)', 1);
+    drawText(g, (i * 25) + '%', xL - 14, toY(u), '#7e95ae', 13, 'right', 500, 'mono');
+    drawText(g, (i * 25) + '%', toX(u), yB + 22, '#7e95ae', 13, 'center', 500, 'mono');
+  }
+
+  // Identity diagonal (uncalibrated)
+  drawPath(g, [[xL, yB], [xR, yT]], 'rgba(255,255,255,0.24)', 1.4, [6, 6]);
+  drawText(g, '未校准对角线（原始 = 还原）', toX(0.62), toY(0.71), '#8fa6be', 14, 'left');
+
+  // Sculptural Bayesian prior-recalibration curve
+  const k = anim(0.95);
+  const nMax = 1 + Math.ceil(160 * k);
+  const pts = [];
+  for (let i = 0; i < nMax; i++) {
+    const u = i / 160;
+    pts.push([toX(u), toY(bayes20(u))]);
+  }
+  drawPath(g, pts, COL.mint, 3.2);
+  drawText(g, '先验还原映射（示例先验 20%，严格保序）', toX(0.74), toY(bayes20(0.74)) - 34, COL.mint, 15, 'center', 600);
+
+  // Interactive projection bridge
+  const X = toX(s7Raw), Yr = toY(s7Raw), Yp = toY(post);
+  drawPath(g, [[X, yB], [X, Yr]], 'rgba(126,184,255,0.45)', 1.4, [3, 4]);
+  drawPath(g, [[xL, Yp], [X, Yp]], 'rgba(110,240,214,0.55)', 1.4, [3, 4]);
+  drawDot(g, X, Yr, 6, COL.ice);
+  drawGlow(g, X, Yp, 30, '110,240,214', 0.5);
+  drawDot(g, X, Yp, 8, '#ffffff');
+  drawDot(g, X, Yp, 4.5, COL.mint);
+
+  // Floating readout cleanly anchored to LEFT/ABOVE of bead so it NEVER overlaps the lower-right empirical block!
+  const tx = s7Raw < 0.24 ? X + 18 : X - 18;
+  const al = s7Raw < 0.24 ? 'left' : 'right';
+  const ty = Math.min(Yp - 18, 412);
+  drawText(g, fmt(post * 100, 1) + '%', tx, ty, COL.mint, 44, al, 700, 'sans');
+  drawText(g, `还原后真实概率（原始 ${fmt(s7Raw*100)}%）`, tx, ty + 30, '#cfe0f0', 14, al, 500);
+
+  // Empirical 2026 USD calibration metrics tucked cleanly into lower-right negative space
+  const mx0 = 842, my0 = 422;
+  drawPath(g, [[mx0, my0 - 18], [xR, my0 - 18]], 'rgba(255,255,255,0.16)', 1);
+  drawText(g, '2026 年美元留出集实测校准', mx0, my0 + 4, COL.gold, 14, 'left', 700, 'mono');
+  drawText(g, 'Brier  0.1180 → 0.0405', mx0, my0 + 34, '#edf4fb', 20, 'left', 700, 'mono');
+  drawText(g, 'ECE    0.284  → 0.071', mx0, my0 + 62, '#edf4fb', 20, 'left', 700, 'mono');
+}
+
+/* ======================== S8: 全幅阈值折跃门 ======================== */
+let s8Prob = 0.20;
+const m3Mult = p => 2 * p / (p + 0.2);
+const setPreset = makeTabs('preset', ['低风险 5%', '中性阈值 20%', '高风险 60%'], 1, i => {
+  s8Prob = [0.05, 0.20, 0.60][i];
+});
+bindSlider('risk', v => { s8Prob = v / 100; });
+bindCanvasDrag('gateStage', 88, 1188, u => { s8Prob = Math.round(u * 100) / 100; }, (_, y) => y >= 170 && y <= 525);
+
+function drawS8() {
+  const g = setupCanvas('gateStage');
+  const xL = 88, xR = 1188, yT = 192, yB = 500;
+  const toX = v => xL + v * (xR - xL);
+  const toY = mult => yB - (mult / 2.2) * (yB - yT);
+
+  const a1 = s8Prob >= 0.20 ? 2 : 0;
+  const a3 = m3Mult(s8Prob);
+  const usd1 = 40000 / 60 * a1, usd3 = 40000 / 60 * a3;
+
+  $('risk').value = Math.round(s8Prob * 100);
+  $('riskN').textContent = fmt(s8Prob * 100) + '%';
+  [...$('preset').children].forEach((b, i) => {
+    const match = Math.abs([0.05, 0.20, 0.60][i] - s8Prob) < 0.005;
+    b.classList.toggle('sel', match);
+    b.setAttribute('aria-pressed', match);
+  });
+  $('s8Explain').textContent = s8Prob < 0.20
+    ? '风险低于中性阈值：M1 暂停购汇，M3 按比例放缓节奏、降低人民币升值期的机会成本。'
+    : Math.abs(s8Prob - 0.20) < 0.005
+    ? '恰处中性阈值（p = q）：M1 立即切换至 2× 加速锁定，M3 与等额分批 B2 完全重合（1.0×）。'
+    : '风险高于阈值：M1 保持 2× 开关满额加速，M3 随概率平滑抬升买量、避免剧烈跳变。';
+
+  // Zone washes split by the 20% vertical Threshold Gate
+  const xGate = toX(0.20);
+  g.fillStyle = 'rgba(0,108,100,0.04)'; g.fillRect(xL, yT, xGate - xL, yB - yT);
+  g.fillStyle = 'rgba(180,73,28,0.04)'; g.fillRect(xGate, yT, xR - xGate, yB - yT);
+  drawPath(g, [[xGate, yT - 20], [xGate, yB]], 'rgba(16,29,46,0.45)', 1.5, [6, 5]);
+  drawText(g, '暂缓区 (p < q)', (xL + xGate) / 2, yT - 12, COL.pMint, 14, 'center', 700);
+  drawText(g, '加速锁定区 (p ≥ q)', xGate + 18, yT - 12, COL.pGold, 14, 'left', 700);
+
+  // Horizontal multiplier hairlines
+  [0, 0.5, 1.0, 1.5, 2.0].forEach(u => {
+    const yy = toY(u);
+    drawPath(g, [[xL, yy], [xR, yy]], u === 1 ? 'rgba(16,29,46,0.32)' : 'rgba(16,29,46,0.09)', 1, u === 1 ? [5, 5] : []);
+    drawText(g, u.toFixed(1) + '×', xL - 12, yy, '#536477', 13, 'right', u === 1 ? 700 : 500, 'mono');
+  });
+  for (let j = 0; j <= 5; j++) drawText(g, (j * 20) + '%', toX(j / 5), yB + 22, '#536477', 13, 'center', 500, 'mono');
+
+  // M1 step curve & M3 smooth continuous curve
+  drawPath(g, [[xL, toY(0)], [xGate, toY(0)], [xGate, toY(2)], [xR, toY(2)]], COL.pGold, 3);
+  const m3Pts = Array.from({ length: 161 }, (_, i) => [toX(i / 160), toY(m3Mult(i / 160))]);
+  drawPath(g, m3Pts, COL.pIce, 3.2);
+  drawText(g, 'M1 开关预警', xR - 8, toY(2) - 16, COL.pGold, 15, 'right', 700);
+  drawText(g, 'M3 连续动态预算', xR - 8, toY(m3Mult(0.95)) + 22, COL.pIce, 15, 'right', 700);
+
+  // Live cursor & pinned callouts directly on both curves
+  const X = toX(s8Prob), Y1 = toY(a1), Y3 = toY(a3);
+  drawPath(g, [[X, yT], [X, yB]], 'rgba(16,29,46,0.38)', 1.2, [3, 4]);
+  drawDot(g, X, Y1, 8, COL.pGold);
+  drawDot(g, X, Y3, 8, COL.pIce);
+
+  const side = s8Prob > 0.75 ? -1 : 1;
+  const al = side > 0 ? 'left' : 'right';
+  const y1Lbl = s8Prob >= 0.20 ? Y1 + 24 : Y1 - 18;
+  const y3Lbl = Math.abs(y1Lbl - Y3) < 34 ? Y3 + 26 : Y3 + 22;
+  drawText(g, `M1 首日 $${fmt(usd1, 2)}`, X + side * 16, y1Lbl, COL.pGold, 19, al, 700, 'mono');
+  drawText(g, `M3 首日 $${fmt(usd3, 2)}`, X + side * 16, y3Lbl, COL.pIce, 19, al, 700, 'mono');
+}
+
+/* ======================== S9: 超大数字出血锚点 ======================== */
+let s9Adj = 1;
+makeTabs('adjust', ['单次检验（未校正）', 'Holm 多重校正'], 1, i => {
+  s9Adj = i;
+  $('s9Sig').textContent = i ? 'p_Holm = 0.064 · 未达 5% 严格显著水平' : 'p = 0.008 · 单次分块检验达 5% 显著';
+});
+
+function drawS9() {
+  const g = setupCanvas('tailStage');
+  const k = anim(0.95);
+
+  // Giant Swiss editorial bleed numeral anchoring upper-left space!
+  drawText(g, '相对 B1 到期一次买入，M3 最贵 5% 尾部成本少付', 56, 198, '#a6c1dc', 16, 'left', 500);
+  drawText(g, '¥1,168.06', 48, 294, COL.mint, 138, 'left', 700, 'sans');
+
+  // Single open full-width comparative ruler below (y = 390..585)
+  const items = [
+    { name: 'M1  开关预警', val: 754.91, col: '#84a9d0' },
+    { name: 'M2  混合分批', val: 896.21, col: '#95b9df' },
+    { name: 'B2  等额分批', val: 1135.15, col: COL.ice },
+    { name: 'M3  连续预算', val: 1168.06, col: COL.mint }
+  ];
+  const xL = 220, xR = 1090, maxV = 1250;
+  drawText(g, '各策略相对 B1 的 CVaR₉₅ 尾部降幅（人民币元）', 56, 384, '#b8cfe6', 15, 'left', 600);
+  items.forEach((it, idx) => {
+    const yy = 428 + idx * 46;
+    const u = ease(clamp(k * 1.3 - idx * 0.1));
+    const xe = xL + (it.val / maxV) * (xR - xL) * u;
+    drawPath(g, [[xL, yy], [xR, yy]], 'rgba(255,255,255,0.10)', 10);
+    drawPath(g, [[xL, yy], [xe, yy]], it.col, 10);
+    drawDot(g, xe, yy, idx === 3 ? 7 : 5, it.col);
+    drawText(g, it.name, 56, yy, idx === 3 ? COL.mint : '#d8e6f5', 17, 'left', idx === 3 ? 700 : 500);
+    drawText(g, '+¥' + fmt(it.val, 2), xR + 18, yy, idx === 3 ? COL.mint : '#e5eff9', 20, 'left', 700, 'mono');
+  });
+}
+
+/* ======================== S10: 全幅交错排位轨道 ======================== */
+const S10_MODES = [
+  { vals: [270930, 272123, 271112, 271988], win: '平均成本最低 · B1 到期一次', price: '¥270,930', note: '较 B2：M1 省 1,010.83 元、M3 省 135.47 元（Holm p = 0.008）' },
+  { vals: [276890, 277656, 276781, 277349], win: '最差 5% 尾部最低 · M1 开关预警', price: '¥276,781', note: '较 B2：M3 尾部省 306.93 元（Holm p = 0.008）；M1 省 874.68 元（校正 p = 0.084）' }
+];
+const STRAT_NAMES = ['B1 · 到期一次', 'B2 · 等额分批', 'M1 · 开关预警', 'M3 · 连续预算'];
+const STRAT_COL = [COL.pMint, '#66788a', COL.pGold, COL.pIce];
+let s10Mode = 0, s10From = 0;
+
+makeTabs('metric', ['平均购汇成本', '最差 5% 尾部成本（CVaR₉₅）'], 0, i => {
+  s10From = s10Mode; s10Mode = i;
+  const d = S10_MODES[i];
+  $('s10Win').textContent = d.win;
+  $('s10Price').textContent = d.price;
+  $('s10Note').textContent = d.note;
+});
+
+function drawS10() {
+  const g = setupCanvas('rankStage');
+  const p = anim(0.85);
+  const a = S10_MODES[s10Mode].vals, b = S10_MODES[s10From].vals;
+  const orderOf = (arr, i) => [...arr].sort((x, y) => x - y).indexOf(arr[i]);
+  const vMin = Math.min(...a), vMax = Math.max(...a);
+  const xL = 290, xR = 995;
+
+  drawText(g, '按成本由低到高实时排位（第 1 轨最优）', 56, 232, '#5e7083', 14, 'left', 600);
+
+  a.forEach((v, i) => {
+    const rA = orderOf(a, i), rB = orderOf(b, i);
+    const rank = rB + (rA - rB) * p;
+    const yy = 282 + rank * 68;
+    const col = STRAT_COL[i];
+    const isTop = rA === 0;
+    const xpos = xL + ((v - vMin) / (vMax - vMin || 1)) * (xR - xL);
+
+    // Full-width subtle rail
+    drawPath(g, [[xL, yy], [xR, yy]], 'rgba(16,29,46,0.14)', isTop ? 2.5 : 1.3);
+    drawPath(g, [[xL, yy], [xpos, yy]], col, isTop ? 5 : 3);
+    drawDot(g, xpos, yy, isTop ? 10 : 7.5, col);
+
+    drawText(g, '#' + (rA + 1), 62, yy, isTop ? col : '#78899b', 18, 'left', 700, 'mono');
+    drawText(g, STRAT_NAMES[i], 108, yy, isTop ? col : '#101d2e', 19, 'left', isTop ? 700 : 600);
+    drawText(g, '¥' + fmt(v), 1220, yy, isTop ? col : '#101d2e', 26, 'right', 700, 'mono');
+    if (v > vMin) {
+      drawText(g, '+¥' + fmt(v - vMin), xpos, yy - 18, '#66788a', 13, 'center', 500, 'mono');
+    } else {
+      drawText(g, '最优', xpos, yy - 18, col, 13, 'center', 700);
+    }
+  });
+}
+
+/* ======================== S11: 共享中轴双向镜像流 ======================== */
+const S11_KEYS = ['B1', 'B2', 'M1', 'M3'];
+const S11_LBL = ['B1 一次', 'B2 等额', 'M1 预警', 'M3 预算'];
+const S11_COL = ['#9db3c9', COL.violet, COL.gold, COL.mint];
+let s11Day = 0, s11Run = true;
+
+bindSlider('day', v => { s11Day = v - 1; s11Run = false; });
+$('go').onclick = () => {
+  if (paused && s11Run) { paused = false; dirty = true; return; }
+  if (s11Day >= 59) { s11Day = 0; s11Run = true; } else s11Run = !s11Run;
+  paused = false; dirty = true;
+};
+$('end').onclick = () => { s11Day = 59; s11Run = false; dirty = true; };
+bindCanvasDrag('mirrorStage', 100, 1180, u => { s11Day = Math.round(u * 59); s11Run = false; }, (_, y) => y >= 150 && y <= 550);
+
+function drawS11() {
+  const g = setupCanvas('mirrorStage');
+  const n = Math.floor(s11Day);
+  $('go').textContent = s11Run && !paused ? '暂停' : n === 59 ? '重播' : '播放';
+  $('day').value = n + 1;
+  $('days').textContent = `第 ${n + 1} / 60 日`;
+
+  const xL = 100, xR = 1180, yMid = 368, spanH = 148;
+  const toX = k => xL + k / 59 * (xR - xL);
+  const toYTop = pct => yMid - (pct / 100) * spanH;
+  const toYBot = pct => yMid + (pct / 100) * spanH;
+
+  // Mirrored subtle washes
+  g.fillStyle = 'rgba(255,190,115,0.035)'; g.fillRect(xL, yMid - spanH, xR - xL, spanH);
+  g.fillStyle = 'rgba(110,240,214,0.035)'; g.fillRect(xL, yMid, xR - xL, spanH);
+
+  // Shared center spine (60 quote days)
+  drawPath(g, [[xL, yMid], [xR, yMid]], 'rgba(255,255,255,0.38)', 1.5);
+  [25, 50, 75, 100].forEach(pct => {
+    drawPath(g, [[xL, toYTop(pct)], [xR, toYTop(pct)]], 'rgba(255,255,255,0.07)', 1);
+    drawPath(g, [[xL, toYBot(pct)], [xR, toYBot(pct)]], 'rgba(255,255,255,0.07)', 1);
+    if (pct === 50 || pct === 100) {
+      drawText(g, pct + '%', xL - 12, toYTop(pct), '#7e96b0', 12, 'right', 500, 'mono');
+      drawText(g, pct + '%', xL - 12, toYBot(pct), '#7e96b0', 12, 'right', 500, 'mono');
+    }
+  });
+  [0, 14, 29, 44, 59].forEach(k => {
+    const xx = toX(k);
+    drawPath(g, [[xx, yMid - 4], [xx, yMid + 4]], 'rgba(255,255,255,0.5)', 1.2);
+    drawText(g, 'D' + (k + 1), xx, yMid + 14, '#92a8bf', 11, 'center', 600, 'mono');
+  });
+
+  // Synchronized vertical playhead across both mirrored regimes!
+  const cx = toX(n);
+  drawPath(g, [[cx, yMid - spanH - 12], [cx, yMid + spanH + 12]], 'rgba(255,255,255,0.5)', 1.2, [3, 4]);
+
+  // Top Mirror: 2023 USD Surge Window
+  const serA = DATA.cases.val2023_2025;
+  drawText(g, '▲ 2023 年美元急涨窗（4/7 信号起 · 4/10 首成交）', xL, yMid - spanH - 22, COL.gold, 15, 'left', 700);
+  S11_KEYS.forEach((k, j) => {
+    const arr = serA[k];
+    const pts = arr.slice(0, n + 1).map(r => [toX(r[0]), toYTop(r[1])]);
+    drawPath(g, pts, S11_COL[j], j < 2 ? 1.6 : 2.8, j === 0 ? [5, 4] : []);
+    const cur = arr[n];
+    drawDot(g, cx, toYTop(cur[1]), j < 2 ? 3.5 : 5, S11_COL[j]);
+    // Compact horizon telemetry along top-right
+    const tx = 650 + j * 136;
+    drawText(g, `${S11_LBL[j]}`, tx, yMid - spanH - 28, S11_COL[j], 12, 'left', 700);
+    drawText(g, `${cur[1].toFixed(0)}% · ¥${fmt(cur[2])}`, tx, yMid - spanH - 11, '#dce9f6', 12, 'left', 500, 'mono');
+  });
+
+  // Bottom Mirror: 2026 CNY Appreciation Window
+  const serB = DATA.cases.test2026;
+  drawText(g, '▼ 2026 年人民币升值窗（3/26 信号起 · 3/27 首成交）', xL, yMid + spanH + 22, COL.mint, 15, 'left', 700);
+  S11_KEYS.forEach((k, j) => {
+    const arr = serB[k];
+    const pts = arr.slice(0, n + 1).map(r => [toX(r[0]), toYBot(r[1])]);
+    drawPath(g, pts, S11_COL[j], j < 2 ? 1.6 : 2.8, j === 0 ? [5, 4] : []);
+    const cur = arr[n];
+    drawDot(g, cx, toYBot(cur[1]), j < 2 ? 3.5 : 5, S11_COL[j]);
+    const tx = 650 + j * 136;
+    drawText(g, `${S11_LBL[j]}`, tx, yMid + spanH + 14, S11_COL[j], 12, 'left', 700);
+    drawText(g, `${cur[1].toFixed(0)}% · ¥${fmt(cur[2])}`, tx, yMid + spanH + 31, '#dce9f6', 12, 'left', 500, 'mono');
+  });
+
+  // Contextual summary stamp at completion
+  if (n === 59) {
+    drawText(g, '到期终值：M3 比 B1 少付 ¥8,843（比 B2 多付 ¥277）', xL, yMid - spanH + 18, COL.gold, 14, 'left', 600);
+    drawText(g, '到期终值：M1 较 B1 仅多付 ¥79，M3 较 B2 少付 ¥188', xL, yMid + spanH - 18, COL.mint, 14, 'left', 600);
+  }
+}
+
+/* ======================== S12: 全幅零轴发散脊线 ======================== */
+let s12Mode = 0;
+makeTabs('checkMode', ['逐年前推（2023–2026）', '改变筹备期限（30–120 日）'], 0, i => {
+  s12Mode = i;
+  $('robLabel').textContent = i ? '120 报价日窗口 · M1 相对 B2 平均节省' : 'M3 尾部成本优于等额分批 B2 的年份';
+  $('robN').textContent = i ? '¥2,026.6' : '4 / 4';
+  $('robDesc').textContent = i
+    ? '2026 年窗口从 30 日延至 120 日，M1 相对 B2 的平均节省额由 ¥560.6 扩至 ¥2,026.6。'
+    : '连续四年 M3 的 CVaR₉₅ 均低于 B2（2025 年仅差 ¥4.1），但前两年平均成本略高。';
+  $('robFoot').textContent = i
+    ? '研究报告表 11。M1 对平衡模型采用 0.50 阈值（等价于先验阈值），M3 使用先验还原概率。'
+    : '研究报告表 9。逐年检验按窗口起始年份归组并保留跨年成交；滚动窗口重叠，不视作独立检验。';
+});
+
+function drawS12() {
+  const g = setupCanvas('spineStage');
+  const k = anim(0.95);
+  const xL = 96, xR = 1184;
+  const isHor = s12Mode === 1;
+  const labels = isHor ? ['30 报价日', '45 报价日', '60 报价日', '90 报价日', '120 报价日'] : ['2023 年', '2024 年', '2025 年', '2026 年'];
+  const sA = isHor ? [560.6, 785.9, 1010.8, 1557.1, 2026.6] : [-119.7, -36.1, 31.3, 135.5];
+  const sB = isHor ? [76.3, 107.5, 135.5, 193.9, 250.7] : [74.3, 14.3, 4.1, 306.9];
+  const lA = isHor ? 'M1 相对 B2 平均节省（元）' : 'M3 相对 B2 平均节省（元）';
+  const lB = isHor ? 'M3 相对 B2 平均节省（元）' : 'M3 相对 B2 尾部 CVaR₉₅ 降幅（元）';
+
+  const yZero = isHor ? 524 : 422;
+  const scale = isHor ? 275 / 2150 : 185 / 320;
+  const toY = v => yZero - v * scale;
+
+  // Legend inline along upper-left
+  drawDot(g, xL, 232, 6, COL.pIce); drawText(g, lA, xL + 14, 232, COL.pIce, 15, 'left', 700);
+  drawDot(g, xL + 290, 232, 6, COL.pMint); drawText(g, lB, xL + 304, 232, COL.pMint, 15, 'left', 700);
+
+  // Horizontal zero spine
+  drawPath(g, [[xL, yZero], [xR, yZero]], 'rgba(16,29,46,0.45)', 1.6);
+  drawText(g, '0 元（B2 基准）', xL, yZero + (isHor ? 22 : -16), '#66788a', 13, 'left', 500, 'mono');
+
+  const n = labels.length;
+  labels.forEach((lbl, i) => {
+    const cx = xL + (i + 0.5) / n * (xR - xL);
+    drawText(g, lbl, cx, 570, '#101d2e', 16, 'center', 700);
+
+    [[sA[i], -34, COL.pIce], [sB[i], 34, COL.pMint]].forEach(([val, dx, col]) => {
+      const xx = cx + dx;
+      const curV = val * k;
+      const yy = toY(curV);
+      const cUse = val < 0 ? COL.pGold : col;
+      // Sleek lollipop stem + luminous cap (NOT bulky rectangular bars!)
+      drawPath(g, [[xx, yZero], [xx, yy]], cUse, 4.5);
+      drawDot(g, xx, yy, 7.5, cUse);
+      drawText(g, (val > 0 ? '+' : '') + val.toFixed(1), xx, yy + (val < 0 ? 22 : -20), cUse, 16, 'center', 700, 'mono');
+    });
+  });
+}
+
+/* ======================== S13: 对角星座连线 ======================== */
+document.querySelectorAll('#s13 .node').forEach(el => {
+  const go = () => show(+el.dataset.jump);
+  el.onclick = go;
+  el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+});
+
+function drawS13() {
+  const g = setupCanvas('constStage');
+  const pts = [[80, 176], [484, 294], [900, 176]];
+  // Smooth diagonal editorial curve connecting the 3 thesis nodes
+  g.strokeStyle = 'rgba(110,240,214,0.28)';
+  g.lineWidth = 1.6;
+  g.setLineDash([5, 6]);
+  g.beginPath();
+  g.moveTo(pts[0][0], pts[0][1]);
+  g.bezierCurveTo(255, 176, 315, 294, pts[1][0], pts[1][1]);
+  g.bezierCurveTo(655, 294, 735, 176, pts[2][0], pts[2][1]);
+  g.stroke();
+  g.setLineDash([]);
+
+  const cols = [COL.mint, COL.ice, COL.gold];
+  pts.forEach(([x, y], i) => {
+    drawGlow(g, x, y, 28, i===0?'110,240,214':i===1?'126,184,255':'255,190,115', 0.35);
+    drawDot(g, x, y, 6, cols[i]);
+  });
+}
+
+/* ======================== S14: 极光地平线终幕 ======================== */
+function drawS14() {
+  const g = setupCanvas('seaStage');
+  g.globalCompositeOperation = 'lighter';
+  const lines = 46, segs = 76;
+  for (let n = 0; n < lines; n++) {
+    const q = n / (lines - 1);
+    g.strokeStyle = `rgba(${Math.round(52 + 125 * q)},${Math.round(160 + 82 * q)},238,${(0.08 + 0.28 * Math.pow(cos(q * 5.2 + t * 0.35), 6)).toFixed(3)})`;
+    g.lineWidth = 1.05;
+    g.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const x = i / segs * 1280;
+      const s = x * 0.0055 + t * 0.42 + q * 2.3;
+      const push = (my * 85 - 75) * Math.exp(-Math.pow((x - 860 - mx * 360) / 220, 2));
+      const y = 550 - 185 * (x / 1280) + 86 * sin(s) + 64 * cos(s * 1.55 + q * 2.1 + t * 0.14) + q * 105 + push;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+
+/* ======================== Lab: 全幅揭晓式交易轨 ======================== */
+let labMarket = 0, labRates = [], labPos = 0, labUsd = 0, labCny = 0, labOrders = [], labDone = false, labSess = null;
+let lastFocusBeforeModal = null;
+
+function openLab(m) {
+  lastFocusBeforeModal = document.activeElement;
+  labMarket = m;
+  labSess = DATA.cases[m ? 'test2026' : 'val2023_2025'];
+  labRates = labSess.B2.map((r, i, a) => +((r[2] - (i ? a[i - 1][2] : 0)) * 60 / 40000).toFixed(6));
+  labPos = 0; labUsd = 0; labCny = 0; labOrders = []; labDone = false;
+  $('lab').hidden = false;
+  S[index].inert = true;
+  document.querySelector('nav').inert = true;
+  $('labAmount').max = 40000;
+  $('labAmount').value = 5000;
+  $('labFill').textContent = '下一报价日成交价尚未揭晓，按决策滑块试一试。';
+  renderLab();
+  $('labTrade').focus();
+}
+
+function closeLab() {
+  $('lab').hidden = true;
+  S[index].inert = false;
+  document.querySelector('nav').inert = false;
+  if (lastFocusBeforeModal && lastFocusBeforeModal.focus) lastFocusBeforeModal.focus();
+  dirty = true;
+}
+
+function renderLab() {
+  $('labOrder').hidden = labDone;
+  $('labResult').hidden = !labDone;
+  $('labTitle').textContent = labDone
+    ? (labMarket ? '2026 年人民币升值窗 · 购汇完成' : '2023 年美元急涨窗 · 购汇完成')
+    : '4 万美元学费，你会哪天买？';
+  $('labRound').textContent = `ROUND ${Math.floor(labPos / 10) + 1} / 6  ·  第 ${labPos + 1} 报价日`;
+  $('labSpot').textContent = '¥' + labRates[labPos].toFixed(4);
+  $('labAmount').max = 40000 - labUsd;
+  if (+$('labAmount').value > 40000 - labUsd) $('labAmount').value = 40000 - labUsd;
+  $('labQty').textContent = '$' + fmt(+$('labAmount').value);
+  $('labInv').textContent = `已购 $${fmt(labUsd)} · 尚缺 $${fmt(40000 - labUsd)} · 已付 ¥${fmt(labCny, 0)}`;
+
+  if (labDone) {
+    $('labTotal').textContent = '¥' + fmt(labCny);
+    $('labAutoNote').textContent = `含到期自动补购 $${fmt(labOrders.at(-1).auto || 0)}`;
+    $('labDiff').innerHTML = S11_KEYS.map((k, i) => {
+      const v = labSess[k][59][2], d = labCny - v;
+      return `<div>
+        <div style="font:600 13px/1 var(--mono);color:${S11_COL[i]}">${S11_LBL[i]}</div>
+        <div class="num" style="font-size:20px;font-weight:700;margin:4px 0">¥${fmt(v)}</div>
+        <div style="font-size:13px;color:${d<=0?COL.mint:COL.gold}">${Math.abs(d)<0.5?'打平':(d>0?'你多付 ¥':'你少付 ¥')+fmt(Math.abs(d))}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // Full-width progressive reveal canvas
+  const g = setupCanvas('labStage');
+  const xL = 78, xR = 1202, yT = 184, yB = 472;
+  const toX = i => xL + i / 59 * (xR - xL);
+  const toY = v => yB - ((v - 6.65) / 0.72) * (yB - yT);
+
+  // Horizontal price guide
+  [6.7, 6.9, 7.1, 7.3].forEach(v => {
+    const yy = toY(v);
+    drawPath(g, [[xL, yy], [xR, yy]], 'rgba(255,255,255,0.09)', 1);
+    drawText(g, v.toFixed(2), xL - 12, yy, '#7f97b0', 13, 'right', 500, 'mono');
+  });
+  [0, 10, 20, 30, 40, 50, 59].forEach(i => drawText(g, 'D' + (i + 1), toX(i), yB + 22, '#7f97b0', 13, 'center', 500, 'mono'));
+
+  // Fog-of-war veil over future unrevealed days
+  if (!labDone && labPos < 59) {
+    const xCur = toX(labPos);
+    g.fillStyle = 'rgba(255,255,255,0.03)';
+    g.fillRect(xCur, yT, xR - xCur, yB - yT);
+    drawPath(g, [[xCur, yT], [xCur, yB]], 'rgba(110,240,214,0.45)', 1.2, [4, 4]);
+    drawText(g, '未来报价尚未揭晓', (xCur + xR) / 2, (yT + yB) / 2, 'rgba(146,168,191,0.55)', 16, 'center', 500);
+  }
+
+  // Revealed rate curve
+  const pts = labRates.slice(0, labPos + 1).map((v, i) => [toX(i), toY(v)]);
+  drawPath(g, pts, COL.mint, 2.8);
+  const tip = pts.at(-1);
+  drawGlow(g, tip[0], tip[1], 20, '110,240,214', 0.45);
+  drawDot(g, tip[0], tip[1], 5.5, '#ffffff');
+
+  // Execution order bubbles
+  for (const o of labOrders) {
+    if (!o.amount) continue;
+    const ox = toX(o.at), oy = toY(labRates[o.at]);
+    const rr = 5 + Math.sqrt(o.amount / 40000) * 11;
+    drawDot(g, ox, oy, rr, COL.gold);
+    drawText(g, '$' + fmt(o.amount / 1000) + 'k', ox, oy - rr - 10, COL.gold, 12, 'center', 700, 'mono');
+  }
+}
+
+function labTradeExec(n) {
+  if (labDone) return;
+  const at = labPos + 1, amt = Math.min(40000 - labUsd, n);
+  labUsd += amt; labCny += amt * labRates[at];
+  labOrders.push({ at, amount: amt });
+  $('labFill').textContent = amt
+    ? `第 ${at + 1} 日按 ¥${labRates[at].toFixed(4)} 成交 $${fmt(amt)}，支出 ¥${fmt(amt * labRates[at], 2)}。`
+    : '本轮选择观望，时间推进 10 个报价日。';
+  labPos += 10;
+  if (labPos >= 59 || labUsd >= 40000) {
+    labPos = 59; labDone = true;
+    const auto = 40000 - labUsd;
+    labCny += auto * labRates[59];
+    labOrders.push({ at: 59, amount: auto, auto });
+    labUsd = 40000;
+  }
+  renderLab();
+}
+
+$('try').onclick = $('challenge').onclick = $('s14LabBtn').onclick = () => openLab(Math.random() > 0.5 ? 1 : 0);
+$('labReset').onclick = () => openLab(1 - labMarket);
+$('labClose').onclick = closeLab;
+$('labWait').onclick = () => labTradeExec(0);
+$('labAll').onclick = () => labTradeExec(40000 - labUsd);
+$('labTrade').onclick = () => labTradeExec(+$('labAmount').value);
+$('labAmount').oninput = () => { $('labQty').textContent = '$' + fmt(+$('labAmount').value); };
+
+/* ======================== Main Render & Navigation Loop ======================== */
+function drawActive(dt) {
+  switch (index) {
+    case 0: drawS1(dt); break;
+    case 1: drawS2(); break;
+    case 2: drawS3(); break;
+    case 3: drawS4(); break;
+    case 4: drawS5(); break;
+    case 5: drawS6(); break;
+    case 6: drawS7(); break;
+    case 7: drawS8(); break;
+    case 8: drawS9(); break;
+    case 9: drawS10(); break;
+    case 10: drawS11(); break;
+    case 11: drawS12(); break;
+    case 12: drawS13(); break;
+    case 13: drawS14(); break;
+  }
+  $('pause').textContent = paused ? '继续动效' : '暂停动效';
+  dirty = false;
+}
+
+function frame(now) {
+  const elapsed = (now - lastFrame) / 1000;
+  if (elapsed < 0.0155 && !dirty) { requestAnimationFrame(frame); return; }
+  const dt = Math.min(0.05, Math.max(0.001, elapsed));
+  lastFrame = now;
+
+  if (!paused && !document.hidden && $('lab').hidden && $('menu').hidden) {
+    t += dt;
+    mx += (px - mx) * Math.min(1, dt * 6.5);
+    my += (py - my) * Math.min(1, dt * 6.5);
+    if (index === 3 && fxRun) { fxPos = Math.min(1, fxPos + dt / 9.5); if (fxPos >= 1) fxRun = false; dirty = true; }
+    if (index === 10 && s11Run) { s11Day = Math.min(59, s11Day + dt * 5.2); if (s11Day >= 59) s11Run = false; dirty = true; }
+    if (index === 0 || index === 2 || index === 13 || t - localT < 1.35) dirty = true;
+  }
+  if (dirty) drawActive(dt);
+  requestAnimationFrame(frame);
+}
+
+function show(i) {
+  if (!$('lab').hidden) closeLab();
+  if (!$('menu').hidden) toggleMenu(false);
+  index = clamp(i, 0, S.length - 1);
+  t = localT = 0;
+  coverHover = coverLock = -1;
+  dirty = true;
+  S.forEach((s, j) => {
+    s.classList.toggle('on', j === index);
+    $('prog').children[j].className = j === index ? 'sel' : j < index ? 'past' : '';
+  });
+  $('back').disabled = index === 0;
+  $('forward').disabled = index === S.length - 1;
+  $('pg').textContent = String(index + 1).padStart(2, '0') + ' / ' + S.length;
+  if (index === 3) { fxPos = paused ? 1 : 0; fxRun = !paused; }
+  if (index === 10) { s11Day = paused ? 59 : 0; s11Run = !paused; }
+  if (index === 1) s2PrevGap = 0;
+  if (index === 4) s5Old = s5State === 0 ? 1 : 0;
+  document.title = S[index].dataset.name + '｜购汇研究';
+  try { history.replaceState(null, '', '#' + (index + 1)); } catch (_) {}
+  drawActive(0.016);
+}
+
+// Build progress bar & directory
+S.forEach((s, i) => {
+  const bProg = document.createElement('button');
+  bProg.type = 'button'; bProg.title = (i + 1) + ' ' + s.dataset.name;
+  bProg.setAttribute('aria-label', bProg.title);
+  bProg.onclick = () => show(i);
+  $('prog').append(bProg);
+
+  const bMenu = document.createElement('button');
+  bMenu.type = 'button';
+  bMenu.innerHTML = `<i>${String(i + 1).padStart(2, '0')}</i><span>${s.dataset.name}</span>`;
+  bMenu.onclick = () => show(i);
+  $('menuGrid').append(bMenu);
+});
+
+let menuFocusPrev = null;
+function toggleMenu(open) {
+  const willOpen = open !== undefined ? open : $('menu').hidden;
+  $('menu').hidden = !willOpen;
+  $('toc').textContent = willOpen ? '关闭' : '目录';
+  S[index].inert = willOpen;
+  if (willOpen) {
+    menuFocusPrev = document.activeElement;
+    $('menuClose').focus();
+  } else if (menuFocusPrev && menuFocusPrev.focus) {
+    menuFocusPrev.focus();
+  }
+}
+
+$('start').onclick = () => show(1);
+$('back').onclick = () => show(index - 1);
+$('forward').onclick = () => show(index + 1);
+$('toc').onclick = () => toggleMenu();
+$('menuClose').onclick = () => toggleMenu(false);
+$('pause').onclick = () => { paused = !paused; dirty = true; };
+$('replay').onclick = () => { paused = false; show(index); };
+$('fs').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch (_) { $('fs').textContent = '请按 F11'; }
+};
+document.onfullscreenchange = () => { $('fs').textContent = document.fullscreenElement ? '退出全屏' : '全屏'; fit(); };
+
+// Keyboard navigation (fixed Spacebar focus guard!)
+window.addEventListener('keydown', e => {
+  if (!$('lab').hidden) { if (e.key === 'Escape') closeLab(); return; }
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'Escape' && !$('menu').hidden) { toggleMenu(false); return; }
+  if (e.key.toLowerCase() === 'm') { toggleMenu(); return; }
+  if (!$('menu').hidden) return;
+  const interactive = e.target && e.target.closest && e.target.closest('button,input,a,textarea,select,[role=button]');
+  if (e.key === ' ' && interactive) return;
+  const k = e.key.toLowerCase();
+  if (['arrowright', 'pagedown', 'arrowdown'].includes(k)) show(index + 1);
+  else if (['arrowleft', 'pageup', 'arrowup'].includes(k)) show(index - 1);
+  else if (k === 'home') show(0);
+  else if (k === 'end') show(S.length - 1);
+  else if (k === 'f') $('fs').click();
+  else if (k === 'r') $('replay').click();
+  else if (k === ' ') $('pause').click();
+  else return;
+  e.preventDefault();
+});
+
+// Pointer parallax + clean touch swipe (reset downX on end & cancel!)
+window.addEventListener('pointermove', e => {
+  px = e.clientX / window.innerWidth * 2 - 1;
+  py = e.clientY / window.innerHeight * 2 - 1;
+}, { passive: true });
+let touchX = null;
+document.addEventListener('touchstart', e => {
+  touchX = (e.target.closest('input,button,canvas,nav,aside') || !$('lab').hidden) ? null : e.touches[0].clientX;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (touchX !== null && Math.abs(e.changedTouches[0].clientX - touchX) > 65) {
+    show(index + (e.changedTouches[0].clientX < touchX ? 1 : -1));
+  }
+  touchX = null;
+}, { passive: true });
+document.addEventListener('touchcancel', () => { touchX = null; }, { passive: true });
+
+// Hash sync
+window.addEventListener('hashchange', () => {
+  const v = +location.hash.slice(1);
+  if (v >= 1 && v <= S.length && Number.isInteger(v)) show(v - 1);
+});
+
+// Print snapshot & clean restore (never resets live presentation state!)
+let printSnap = null;
+window.addEventListener('beforeprint', () => {
+  printSnap = { index, t, localT, fxPos, fxRun, s11Day, s11Run, coverHover, paused };
+  paused = true; coverHover = -1; t = 8; localT = 0; fxPos = 1; s11Day = 59;
+  for (let i = 0; i < S.length; i++) { index = i; drawActive(0.016); }
+  index = printSnap.index;
+});
+window.addEventListener('afterprint', () => {
+  if (!printSnap) return;
+  ({ index, t, localT, fxPos, fxRun, s11Day, s11Run, coverHover, paused } = printSnap);
+  printSnap = null;
+  dirty = true;
+  drawActive(0.016);
+});
+
+// Boot! (Optional ?settled=1 query lets verification/screenshot tools capture settled end-states cleanly)
+const isSettled = new URLSearchParams(location.search).get('settled') === '1';
+if (isSettled) { document.body.classList.add('settled'); paused = true; }
+const initHash = parseInt(location.hash.slice(1), 10);
+show(Number.isInteger(initHash) && initHash >= 1 && initHash <= S.length ? initHash - 1 : 0);
+if (isSettled) { t = 8; localT = 0; fxPos = 1; s11Day = 59; drawActive(0.016); }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
